@@ -67,22 +67,23 @@ set(TRACKNOTES_SOURCES
 )
 
 juce_add_plugin(TrackNotes
-    COMPANY_NAME "TrackNotes Audio"
-    BUNDLE_ID "com.tracknotesaudio.tracknotes"
+    COMPANY_NAME "Lucio Ardito"
+    COMPANY_COPYRIGHT "Copyright (c) Lucio Ardito"
+    BUNDLE_ID "com.lucioardito.tracknotes"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     COPY_PLUGIN_AFTER_BUILD ${TRACKNOTES_COPY_PLUGIN_AFTER_BUILD}
-    PLUGIN_MANUFACTURER_CODE TrkN
+    PLUGIN_MANUFACTURER_CODE LuAr
     PLUGIN_CODE TNot
     FORMATS ${TRACKNOTES_FORMATS}
     PRODUCT_NAME "TrackNotes"
     VST3_CATEGORIES Fx Tools
     AU_MAIN_TYPE kAudioUnitType_Effect
     AAX_CATEGORY AAX_ePlugInCategory_None
-    AAX_IDENTIFIER "com.tracknotesaudio.tracknotes"
+    AAX_IDENTIFIER "com.lucioardito.tracknotes"
 )
 
 target_sources(TrackNotes PRIVATE ${TRACKNOTES_SOURCES})

@@ -101,6 +101,11 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     addAndMakeVisible (gallery);
 
     // Status bar
+    brandLabel.setFont (juce::Font (juce::FontOptions (11.5f, juce::Font::bold)));
+    brandLabel.setColour (juce::Label::textColourId, tracknotes::theme::accent);
+    brandLabel.setText ("TrackNotes · Lucio Ardito", juce::dontSendNotification);
+    addAndMakeVisible (brandLabel);
+
     statusMessageLabel.setFont (juce::Font (juce::FontOptions (11.5f)));
     statusMessageLabel.setColour (juce::Label::textColourId, tracknotes::theme::textSecondary);
     statusMessageLabel.setText ("Salvataggio automatico nel file della DAW attivo", juce::dontSendNotification);
@@ -204,7 +209,9 @@ void TrackNotesAudioProcessorEditor::resized()
 
     auto footer = area.removeFromBottom (26).reduced (12, 2);
     footer.removeFromRight (14); // clearance for resizable corner handle
-    footprintLabel.setBounds (footer.removeFromRight (260));
+    brandLabel.setBounds (footer.removeFromLeft (168));
+    footer.removeFromLeft (8);
+    footprintLabel.setBounds (footer.removeFromRight (240));
     statusMessageLabel.setBounds (footer);
 
     auto body = area.reduced (12, 10);

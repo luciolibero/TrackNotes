@@ -58,6 +58,7 @@ private:
     tracknotes::ImageGalleryComponent gallery;
     tracknotes::ImageLightbox lightbox;
 
+    juce::Label brandLabel;
     juce::Label statusMessageLabel;
     juce::Label footprintLabel;
 
