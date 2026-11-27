@@ -125,13 +125,16 @@ void SettingsBar::showImportMenu()
     menu.addItem (1, "Sostituisci scheda corrente...");
     menu.addItem (2, "Unisci a note e immagini correnti...");
 
+    juce::Component::SafePointer<SettingsBar> safeThis (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&importButton),
-                        [this] (int result)
+                        [safeThis] (int result)
                         {
-                            if (result == 1 && onImportChosen)
-                                onImportChosen (false);
-                            else if (result == 2 && onImportChosen)
-                                onImportChosen (true);
+                            if (safeThis == nullptr || ! safeThis->onImportChosen)
+                                return;
+                            if (result == 1)
+                                safeThis->onImportChosen (false);
+                            else if (result == 2)
+                                safeThis->onImportChosen (true);
                         });
 }
 

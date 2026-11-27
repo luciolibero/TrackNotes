@@ -46,6 +46,21 @@ ImageLightbox::ImageLightbox()
     zoomInButton.onClick = [this] { adjustZoom (1.25f); };
     addAndMakeVisible (zoomInButton);
 
+    rotateButton.setTooltip ("Ruota l'immagine di 90 gradi in senso orario");
+    rotateButton.onClick = [this]
+    {
+        if (currentIndex >= cachedImages.size() || ! onRotateRequested)
+            return;
+
+        NoteImage updated;
+        if (onRotateRequested (cachedImages[currentIndex].id, updated))
+        {
+            cachedImages[currentIndex] = std::move (updated);
+            loadCurrentImage();
+        }
+    };
+    addAndMakeVisible (rotateButton);
+
     saveCopyButton.setTooltip ("Salva una copia JPEG di questa immagine su disco");
     saveCopyButton.onClick = [this]
     {
@@ -259,6 +274,8 @@ void ImageLightbox::resized()
     auto deleteArea = topBar.removeFromRight (66);
     topBar.removeFromRight (gap);
     auto saveArea = topBar.removeFromRight (78);
+    topBar.removeFromRight (gap);
+    auto rotateArea = topBar.removeFromRight (56);
     topBar.removeFromRight (gap + 4);
     auto zoomInArea = topBar.removeFromRight (28);
     topBar.removeFromRight (4);
@@ -266,7 +283,7 @@ void ImageLightbox::resized()
     topBar.removeFromRight (4);
     auto zoomOutArea = topBar.removeFromRight (28);
     topBar.removeFromRight (gap + 4);
-    auto metaArea = topBar.removeFromRight (160);
+    auto metaArea = topBar.removeFromRight (150);
     topBar.removeFromRight (gap + 4);
 
     captionEditor.setBounds (topBar);
@@ -274,6 +291,7 @@ void ImageLightbox::resized()
     zoomOutButton.setBounds (zoomOutArea);
     zoomResetButton.setBounds (zoomResetArea);
     zoomInButton.setBounds (zoomInArea);
+    rotateButton.setBounds (rotateArea);
     saveCopyButton.setBounds (saveArea);
     deleteButton.setBounds (deleteArea);
     closeButton.setBounds (closeArea);

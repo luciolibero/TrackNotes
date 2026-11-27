@@ -28,6 +28,7 @@ public:
     const NoteImage* findImageById (const juce::String& imageId) const noexcept;
     bool removeImageById (const juce::String& imageId);
     bool moveImage (size_t fromIndex, size_t toIndex);
+    bool rotateImageById90CW (const juce::String& imageId);
 
     int recompressAllImages (CompressionPreset newPreset);
     void mergeFrom (const NoteDocument& other);

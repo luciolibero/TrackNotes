@@ -237,6 +237,20 @@ bool TrackNotesAudioProcessor::moveImage (size_t fromIndex, size_t toIndex)
     return moved;
 }
 
+bool TrackNotesAudioProcessor::rotateImage90CW (const juce::String& imageId)
+{
+    bool rotated = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        rotated = document.rotateImageById90CW (imageId);
+    }
+
+    if (rotated)
+        notifyHostStateChanged();
+
+    return rotated;
+}
+
 int TrackNotesAudioProcessor::recompressAllImages (tracknotes::CompressionPreset preset)
 {
     int count = 0;

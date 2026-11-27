@@ -135,7 +135,9 @@ public:
 
     void mouseUp (const juce::MouseEvent& event) override
     {
-        if (event.mouseWasClicked() && getLocalBounds().contains (event.getPosition()))
+        if (event.originalComponent == this
+            && event.mouseWasClicked()
+            && getLocalBounds().contains (event.getPosition()))
         {
             if (openCb)
                 openCb (index);
@@ -262,13 +264,21 @@ void ImageGalleryComponent::rebuildCards()
             },
             [this] (const juce::String& id)
             {
-                if (onDeleteImageClicked)
-                    onDeleteImageClicked (id);
+                juce::Component::SafePointer<ImageGalleryComponent> safeThis (this);
+                juce::MessageManager::callAsync ([safeThis, id]
+                {
+                    if (safeThis != nullptr && safeThis->onDeleteImageClicked)
+                        safeThis->onDeleteImageClicked (id);
+                });
             },
             [this] (size_t fromIdx, size_t toIdx)
             {
-                if (onMoveImageClicked)
-                    onMoveImageClicked (fromIdx, toIdx);
+                juce::Component::SafePointer<ImageGalleryComponent> safeThis (this);
+                juce::MessageManager::callAsync ([safeThis, fromIdx, toIdx]
+                {
+                    if (safeThis != nullptr && safeThis->onMoveImageClicked)
+                        safeThis->onMoveImageClicked (fromIdx, toIdx);
+                });
             });
 
         gridContent.addAndMakeVisible (*card);

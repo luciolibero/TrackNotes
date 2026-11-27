@@ -29,6 +29,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent& event) override;
 
     std::function<void (const juce::String& imageId, const juce::String& newCaption)> onCaptionChanged;
+    std::function<bool (const juce::String& imageId, NoteImage& updatedImage)> onRotateRequested;
     std::function<void (const juce::String& imageId)> onDeleteRequested;
     std::function<void (const NoteImage& image)> onSaveCopyRequested;
     std::function<void ()> onClosed;
@@ -55,6 +56,7 @@ private:
     juce::TextButton zoomOutButton { "-" };
     juce::TextButton zoomResetButton { "100%" };
     juce::TextButton zoomInButton { "+" };
+    juce::TextButton rotateButton { "Ruota" };
     juce::TextButton saveCopyButton { "Salva JPG" };
     juce::TextButton deleteButton { "Elimina" };
     juce::TextButton closeButton { "X" };

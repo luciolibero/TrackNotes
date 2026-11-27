@@ -16,8 +16,8 @@ Tutte le informazioni — titolo, testo e immagini compresse — vengono seriali
   - **Alta**: max `2400 px`, JPEG 88%
   - Pulsante **Ricomp.** per ricomprimere tutte le immagini già inserite cambiando preset, e contatore in tempo reale dell'ingombro nello stato della DAW.
 - **Galleria e Lightbox con Zoom**:
-  - Drag & drop diretto sul plugin (immagini PNG/JPG/GIF/BMP/TIFF o schede `.tracknotes`) oppure selettore file asincrono.
-  - Anteprima a schermo intero con zoom fino a 500% (rotella mouse / doppio clic), pan tramite trascinamento, didascalie editabili, riordinamento, eliminazione e **Salva JPG** per estrarre una singola immagine su disco.
+  - Drag & drop diretto sul plugin (immagini PNG/JPG/GIF/BMP/TIFF o schede `.tracknotes`) oppure selettore file asincrono, con **correzione automatica dell'orientamento EXIF** per le foto da smartphone.
+  - Anteprima a schermo intero con zoom fino a 500% (rotella mouse / doppio clic), pan tramite trascinamento, **rotazione 90° (`Ruota`)**, didascalie editabili, riordinamento, eliminazione e **Salva JPG** per estrarre una singola immagine su disco.
 - **Esportazione e importazione tra progetti (`.tracknotes`)**:
   - Esporta una scheda completa (note + immagini) in un singolo file `.tracknotes`.
   - Importa in un'altra traccia o in un'altra DAW scegliendo se **sostituire** la scheda corrente oppure **unire** note e immagini.

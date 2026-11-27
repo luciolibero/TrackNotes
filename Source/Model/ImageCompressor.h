@@ -48,6 +48,12 @@ public:
     static CompressedImageResult recompressFromMemory (const juce::MemoryBlock& encodedBytes,
                                                        CompressionPreset preset);
 
+    static CompressedImageResult rotateFromMemory90CW (const juce::MemoryBlock& encodedBytes,
+                                                       CompressionPreset preset);
+
+    static int parseJpegExifOrientation (const void* data, size_t sizeBytes) noexcept;
+    static juce::Image applyExifOrientation (const juce::Image& image, int orientation);
+
     static juce::Image decodeFromMemory (const juce::MemoryBlock& encodedBytes);
 
     static juce::String formatByteSize (size_t bytes);

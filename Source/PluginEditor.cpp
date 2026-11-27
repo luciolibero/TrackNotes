@@ -121,6 +121,21 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     {
         processorRef.updateImageCaption (imageId, newCaption);
     };
+    lightbox.onRotateRequested = [this] (const juce::String& imageId, tracknotes::NoteImage& updatedImage) -> bool
+    {
+        if (! processorRef.rotateImage90CW (imageId))
+            return false;
+
+        auto doc = processorRef.getDocumentCopy();
+        if (const auto* found = doc.findImageById (imageId))
+        {
+            updatedImage = *found;
+            updateStatusBar();
+            showStatusMessage ("Immagine ruotata di 90 gradi.");
+            return true;
+        }
+        return false;
+    };
     lightbox.onDeleteRequested = [this] (const juce::String& imageId)
     {
         if (processorRef.removeImage (imageId))
@@ -341,11 +356,15 @@ void TrackNotesAudioProcessorEditor::openAddImageChooser()
                      | juce::FileBrowserComponent::canSelectFiles
                      | juce::FileBrowserComponent::canSelectMultipleItems;
 
-    activeChooser->launchAsync (chooserFlags, [this] (const juce::FileChooser& chooser)
+    juce::Component::SafePointer<TrackNotesAudioProcessorEditor> safeThis (this);
+    activeChooser->launchAsync (chooserFlags, [safeThis] (const juce::FileChooser& chooser)
     {
+        if (safeThis == nullptr)
+            return;
+
         auto selected = chooser.getResults();
         if (! selected.isEmpty())
-            handleDroppedOrSelectedFiles (selected);
+            safeThis->handleDroppedOrSelectedFiles (selected);
     });
 }
 
@@ -433,8 +452,12 @@ void TrackNotesAudioProcessorEditor::openExportChooser()
                      | juce::FileBrowserComponent::canSelectFiles
                      | juce::FileBrowserComponent::warnAboutOverwriting;
 
-    activeChooser->launchAsync (chooserFlags, [this] (const juce::FileChooser& chooser)
+    juce::Component::SafePointer<TrackNotesAudioProcessorEditor> safeThis (this);
+    activeChooser->launchAsync (chooserFlags, [safeThis] (const juce::FileChooser& chooser)
     {
+        if (safeThis == nullptr)
+            return;
+
         auto target = chooser.getResult();
         if (target == juce::File())
             return;
@@ -442,10 +465,10 @@ void TrackNotesAudioProcessorEditor::openExportChooser()
         if (! target.hasFileExtension (tracknotes::NoteDocument::kFileExtension))
             target = target.withFileExtension (tracknotes::NoteDocument::kFileExtension);
 
-        if (processorRef.exportDocumentToFile (target))
-            showStatusMessage ("Scheda esportata in " + target.getFileName());
+        if (safeThis->processorRef.exportDocumentToFile (target))
+            safeThis->showStatusMessage ("Scheda esportata in " + target.getFileName());
         else
-            showStatusMessage ("Errore durante l'esportazione della scheda.", true);
+            safeThis->showStatusMessage ("Errore durante l'esportazione della scheda.", true);
     });
 }
 
@@ -459,22 +482,26 @@ void TrackNotesAudioProcessorEditor::openImportChooser (bool mergeWithExisting)
     const auto chooserFlags = juce::FileBrowserComponent::openMode
                      | juce::FileBrowserComponent::canSelectFiles;
 
-    activeChooser->launchAsync (chooserFlags, [this, mergeWithExisting] (const juce::FileChooser& chooser)
+    juce::Component::SafePointer<TrackNotesAudioProcessorEditor> safeThis (this);
+    activeChooser->launchAsync (chooserFlags, [safeThis, mergeWithExisting] (const juce::FileChooser& chooser)
     {
+        if (safeThis == nullptr)
+            return;
+
         auto source = chooser.getResult();
         if (source == juce::File())
             return;
 
-        if (processorRef.importDocumentFromFile (source, mergeWithExisting))
+        if (safeThis->processorRef.importDocumentFromFile (source, mergeWithExisting))
         {
-            syncFromProcessor();
-            showStatusMessage (mergeWithExisting
-                                   ? "Scheda unita a note e immagini correnti."
-                                   : "Scheda importata da " + source.getFileName());
+            safeThis->syncFromProcessor();
+            safeThis->showStatusMessage (mergeWithExisting
+                                             ? "Scheda unita a note e immagini correnti."
+                                             : "Scheda importata da " + source.getFileName());
         }
         else
         {
-            showStatusMessage ("Impossibile leggere il file .tracknotes selezionato.", true);
+            safeThis->showStatusMessage ("Impossibile leggere il file .tracknotes selezionato.", true);
         }
     });
 }
@@ -499,8 +526,12 @@ void TrackNotesAudioProcessorEditor::openSaveImageCopyChooser (const tracknotes:
                      | juce::FileBrowserComponent::canSelectFiles
                      | juce::FileBrowserComponent::warnAboutOverwriting;
 
-    activeChooser->launchAsync (chooserFlags, [this, jpegCopy] (const juce::FileChooser& chooser)
+    juce::Component::SafePointer<TrackNotesAudioProcessorEditor> safeThis (this);
+    activeChooser->launchAsync (chooserFlags, [safeThis, jpegCopy] (const juce::FileChooser& chooser)
     {
+        if (safeThis == nullptr)
+            return;
+
         auto target = chooser.getResult();
         if (target == juce::File())
             return;
@@ -509,9 +540,9 @@ void TrackNotesAudioProcessorEditor::openSaveImageCopyChooser (const tracknotes:
             target = target.withFileExtension (".jpg");
 
         if (target.replaceWithData (jpegCopy.getData(), jpegCopy.getSize()))
-            showStatusMessage ("Copia immagine salvata: " + target.getFileName());
+            safeThis->showStatusMessage ("Copia immagine salvata: " + target.getFileName());
         else
-            showStatusMessage ("Errore durante il salvataggio della copia.", true);
+            safeThis->showStatusMessage ("Errore durante il salvataggio della copia.", true);
     });
 }
 

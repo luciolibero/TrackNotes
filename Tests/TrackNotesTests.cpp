@@ -47,6 +47,7 @@ public:
         testDawStateRoundTrip();
         testCorruptStateResilience();
         testExportImportReplaceAndMerge();
+        testExifOrientationAndManualRotation();
         testAudioPassThroughAndLayouts();
         testEditorInstantiationAndSnapshot();
     }
@@ -208,6 +209,65 @@ private:
 
         imgFile.deleteFile();
         cardFile.deleteFile();
+    }
+
+    void testExifOrientationAndManualRotation()
+    {
+        beginTest ("EXIF orientation parsing and manual 90-degree image rotation");
+
+        // Build minimal valid JPEG SOI + APP1 Exif (Little-Endian) with Orientation = 6 (90 CW)
+        const uint8_t fakeJpegLe[] = {
+            0xFF, 0xD8,                   // SOI
+            0xFF, 0xE1, 0x00, 0x22,       // APP1, length = 34 bytes (including 2-byte len)
+            'E', 'x', 'i', 'f', 0x00, 0x00,
+            'I', 'I',                     // Little-endian TIFF
+            0x2A, 0x00,                   // Magic 42
+            0x08, 0x00, 0x00, 0x00,       // IFD0 offset = 8
+            0x01, 0x00,                   // 1 entry
+            0x12, 0x01,                   // Tag 0x0112 (Orientation)
+            0x03, 0x00,                   // Type SHORT
+            0x01, 0x00, 0x00, 0x00,       // Count 1
+            0x06, 0x00, 0x00, 0x00,       // Value 6 (90 CW)
+            0x00, 0x00, 0x00, 0x00        // Next IFD = 0
+        };
+        expectEquals (tracknotes::ImageCompressor::parseJpegExifOrientation (fakeJpegLe, sizeof (fakeJpegLe)), 6);
+
+        // Big-endian TIFF with Orientation = 8 (90 CCW)
+        const uint8_t fakeJpegBe[] = {
+            0xFF, 0xD8,
+            0xFF, 0xE1, 0x00, 0x22,
+            'E', 'x', 'i', 'f', 0x00, 0x00,
+            'M', 'M',
+            0x00, 0x2A,
+            0x00, 0x00, 0x00, 0x08,
+            0x00, 0x01,
+            0x01, 0x12,
+            0x00, 0x03,
+            0x00, 0x00, 0x00, 0x01,
+            0x00, 0x08, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00
+        };
+        expectEquals (tracknotes::ImageCompressor::parseJpegExifOrientation (fakeJpegBe, sizeof (fakeJpegBe)), 8);
+
+        // Rotate rectangular image 90 CW through processor and verify dimensions swap
+        auto rectFile = juce::File::createTempFile ("_tracknotes_rect.png");
+        {
+            juce::FileOutputStream out (rectFile);
+            juce::PNGImageFormat png;
+            expect (png.writeImageToStream (createSyntheticPhoto (1200, 600), out));
+        }
+
+        TrackNotesAudioProcessor proc;
+        juce::String imgId;
+        expect (proc.addImageFromFile (rectFile, &imgId).success);
+        expectEquals (proc.getDocumentCopy().images[0].width, 1200);
+        expectEquals (proc.getDocumentCopy().images[0].height, 600);
+
+        expect (proc.rotateImage90CW (imgId));
+        expectEquals (proc.getDocumentCopy().images[0].width, 600);
+        expectEquals (proc.getDocumentCopy().images[0].height, 1200);
+
+        rectFile.deleteFile();
     }
 
     void testAudioPassThroughAndLayouts()

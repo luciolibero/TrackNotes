@@ -90,6 +90,22 @@ bool NoteDocument::moveImage (size_t fromIndex, size_t toIndex)
     return true;
 }
 
+bool NoteDocument::rotateImageById90CW (const juce::String& imageId)
+{
+    auto* img = findImageById (imageId);
+    if (img == nullptr)
+        return false;
+
+    auto rotated = ImageCompressor::rotateFromMemory90CW (img->jpegData, compressionPreset);
+    if (! rotated.success)
+        return false;
+
+    img->jpegData = std::move (rotated.jpegData);
+    img->width = rotated.width;
+    img->height = rotated.height;
+    return true;
+}
+
 int NoteDocument::recompressAllImages (CompressionPreset newPreset)
 {
     compressionPreset = newPreset;

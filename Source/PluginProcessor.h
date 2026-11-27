@@ -67,6 +67,7 @@ public:
     bool updateImageCaption (const juce::String& imageId, const juce::String& newCaption);
     bool removeImage (const juce::String& imageId);
     bool moveImage (size_t fromIndex, size_t toIndex);
+    bool rotateImage90CW (const juce::String& imageId);
     int recompressAllImages (tracknotes::CompressionPreset preset);
 
     bool exportDocumentToFile (const juce::File& file) const;
