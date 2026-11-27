@@ -103,7 +103,7 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     // Status bar
     brandLabel.setFont (juce::Font (juce::FontOptions (11.5f, juce::Font::bold)));
     brandLabel.setColour (juce::Label::textColourId, tracknotes::theme::accent);
-    brandLabel.setText ("TrackNotes · Lucio Ardito", juce::dontSendNotification);
+    brandLabel.setText (juce::String::fromUTF8 ("TrackNotes \xc2\xb7 Lucio Ardito"), juce::dontSendNotification);
     addAndMakeVisible (brandLabel);
 
     statusMessageLabel.setFont (juce::Font (juce::FontOptions (11.5f)));
@@ -319,7 +319,7 @@ void TrackNotesAudioProcessorEditor::updateStatusBar()
 
     juce::String summary;
     summary << "Stato DAW: " << tracknotes::ImageCompressor::formatByteSize (estimatedBytes)
-            << "  ·  " << static_cast<int> (imgCount) << (imgCount == 1 ? " immagine" : " immagini");
+            << juce::String::fromUTF8 ("  \xc2\xb7  ") << static_cast<int> (imgCount) << (imgCount == 1 ? " immagine" : " immagini");
     footprintLabel.setText (summary, juce::dontSendNotification);
 }
 

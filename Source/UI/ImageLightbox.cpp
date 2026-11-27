@@ -142,10 +142,11 @@ void ImageLightbox::loadCurrentImage()
     currentDecoded = ImageCompressor::decodeFromMemory (img.jpegData);
     captionEditor.setText (img.caption, juce::dontSendNotification);
 
+    const auto sep = juce::String::fromUTF8 ("  \xc2\xb7  ");
     juce::String meta;
     meta << static_cast<int> (currentIndex + 1) << "/" << static_cast<int> (cachedImages.size())
-         << "  ·  " << img.width << "x" << img.height
-         << "  ·  " << ImageCompressor::formatByteSize (img.getByteSize());
+         << sep << img.width << "x" << img.height
+         << sep << ImageCompressor::formatByteSize (img.getByteSize());
     metaLabel.setText (meta, juce::dontSendNotification);
 
     const bool multi = cachedImages.size() > 1;
@@ -243,7 +244,7 @@ void ImageLightbox::paint (juce::Graphics& g)
     // Subtle bottom hint
     g.setColour (theme::textMuted);
     g.setFont (juce::Font (juce::FontOptions (11.5f)));
-    g.drawText ("Rotella mouse: zoom  ·  Doppio clic: 2x / adatta  ·  Trascina per spostare  ·  Esc per chiudere",
+    g.drawText (juce::String::fromUTF8 ("Rotella mouse: zoom  \xc2\xb7  Doppio clic: 2x / adatta  \xc2\xb7  Trascina per spostare  \xc2\xb7  Esc per chiudere"),
                 getLocalBounds().removeFromBottom (18),
                 juce::Justification::centred, false);
 }
