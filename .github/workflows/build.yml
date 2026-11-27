@@ -11,7 +11,7 @@ jobs:
     name: macOS (VST3 + AU Universal)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Configure CMake (Universal arm64 + x86_64)
         run: |
@@ -27,7 +27,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure
 
       - name: Upload macOS Plugins
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TrackNotes-macOS-VST3-AU
           path: |
@@ -39,7 +39,7 @@ jobs:
     name: Windows (VST3 x64)
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Configure CMake
         run: cmake -B build -A x64
@@ -51,7 +51,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Upload Windows VST3
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TrackNotes-Windows-VST3
           path: |
@@ -62,7 +62,7 @@ jobs:
     name: Linux (VST3 x64)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install JUCE Linux Dependencies
         run: |
@@ -82,7 +82,7 @@ jobs:
         run: xvfb-run -a ctest --test-dir build --output-on-failure
 
       - name: Upload Linux VST3
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TrackNotes-Linux-VST3
           path: |
