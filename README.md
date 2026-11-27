@@ -1,0 +1,158 @@
+# TrackNotes
+
+Plugin audio multipiattaforma (**VST3**, **AU** su macOS, **AAX** per Pro Tools e **Standalone**) realizzato in **C++17 / JUCE 8** per annotare note testuali e allegare foto dei settaggi direttamente sulle tracce della tua DAW.
+
+Tutte le informazioni — titolo, testo e immagini compresse — vengono serializzate **direttamente nello stato binario del plugin salvato nel file di progetto della DAW** (`.als`, `.logicx`, `.ptx`, `.cpr`, `.rpp`, `.song`, ecc.), così da poter essere richiamate in qualsiasi momento in futuro senza dipendere da cartelle o file esterni.
+
+---
+
+## Funzionalità principali
+
+- **Salvataggio nativo nel progetto DAW**: implementa `getStateInformation` / `setStateInformation` con formato binario versionato (`TNOT`) senza overhead Base64 e notifica automatica alla DAW (`updateHostDisplay`) quando il contenuto cambia.
+- **Pass-through audio trasparente (0 latenza)**: il thread audio non esegue allocazioni né lock, supporta elaborazione `float` e `double` e qualsiasi configurazione simmetrica di canali (Mono, Stereo, 5.1, ecc.).
+- **Compressione e ridimensionamento automatico delle immagini**:
+  - **Compatto**: max `1024 px`, JPEG 68% (~40–100 KB per foto)
+  - **Bilanciato** *(predefinito)*: max `1600 px`, JPEG 78% (~100–250 KB — ideale per leggere scritte e posizioni dei potenziometri)
+  - **Alta**: max `2400 px`, JPEG 88%
+  - Pulsante **Ricomp.** per ricomprimere tutte le immagini già inserite cambiando preset, e contatore in tempo reale dell'ingombro nello stato della DAW.
+- **Galleria e Lightbox con Zoom**:
+  - Drag & drop diretto sul plugin (immagini PNG/JPG/GIF/BMP/TIFF o schede `.tracknotes`) oppure selettore file asincrono.
+  - Anteprima a schermo intero con zoom fino a 500% (rotella mouse / doppio clic), pan tramite trascinamento, didascalie editabili, riordinamento, eliminazione e **Salva JPG** per estrarre una singola immagine su disco.
+- **Esportazione e importazione tra progetti (`.tracknotes`)**:
+  - Esporta una scheda completa (note + immagini) in un singolo file `.tracknotes`.
+  - Importa in un'altra traccia o in un'altra DAW scegliendo se **sostituire** la scheda corrente oppure **unire** note e immagini.
+
+---
+
+## Requisiti di compilazione
+
+- **CMake** >= 3.22
+- **Compilatore C++17** (Xcode su macOS, Visual Studio 2022 su Windows, GCC/Clang su Linux)
+- **Connessione internet** alla prima configurazione (CMake scarica automaticamente JUCE `8.0.17-security` via `FetchContent`; in alternativa passa `-DJUCE_DIR=/percorso/a/JUCE`).
+
+---
+
+## Compilazione
+
+### macOS (VST3 + AU Universal `arm64` / `x86_64`)
+
+```bash
+cmake -B build -G Xcode \
+  -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+  -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+  -DTRACKNOTES_COPY_PLUGIN_AFTER_BUILD=ON
+
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+I plugin vengono generati in:
+- `build/TrackNotes_artefacts/Release/VST3/TrackNotes.vst3`
+- `build/TrackNotes_artefacts/Release/AU/TrackNotes.component`
+
+Percorsi di installazione standard su macOS:
+- VST3: `~/Library/Audio/Plug-Ins/VST3/` (o `/Library/Audio/Plug-Ins/VST3/`)
+- AU: `~/Library/Audio/Plug-Ins/Components/` (o `/Library/Audio/Plug-Ins/Components/`)
+
+> **Nota AU (Logic Pro):** dopo aver copiato `TrackNotes.component`, potresti dover riavviare macOS o eseguire `killall -9 AudioComponentRegistrar` affinché Logic rilevi subito il nuovo Audio Unit.
+
+---
+
+### Windows (VST3 x64)
+
+Apri **Developer Command Prompt for VS 2022** (o PowerShell con Visual Studio 2022 installato):
+
+```powershell
+cmake -B build -A x64 -DTRACKNOTES_COPY_PLUGIN_AFTER_BUILD=ON
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
+
+Plugin generato in:
+- `build\TrackNotes_artefacts\Release\VST3\TrackNotes.vst3`
+
+Percorso di installazione standard su Windows:
+- `C:\Program Files\Common Files\VST3\TrackNotes.vst3`
+
+---
+
+### Linux (VST3 x64)
+
+```bash
+sudo apt-get install -y cmake ninja-build pkg-config \
+  libasound2-dev libfreetype-dev libfontconfig-dev \
+  libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+  libxcomposite-dev libgl-dev
+
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+Plugin generato in:
+- `build/TrackNotes_artefacts/Release/VST3/TrackNotes.vst3` (da copiare in `~/.vst3/`).
+
+---
+
+### Abilitare il formato AAX (Pro Tools)
+
+Il formato **AAX** richiede l'SDK ufficiale **Avid AAX SDK** (gratuito previa registrazione al portale sviluppatori Avid, non redistribuibile pubblicamente nei repository):
+
+1. Registrati al portale [Avid Developer](https://developer.avid.com/) e scarica l'**AAX SDK**.
+2. Passa il percorso dell'SDK a CMake tramite `-DAAX_SDK_PATH`:
+
+```bash
+# Esempio macOS (genera VST3 + AU + AAX)
+cmake -B build -G Xcode \
+  -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+  -DAAX_SDK_PATH="/percorso/al/AAX_SDK"
+
+cmake --build build --config Release
+```
+
+```powershell
+# Esempio Windows (genera VST3 + AAX)
+cmake -B build -A x64 -DAAX_SDK_PATH="C:\SDKs\AAX_SDK"
+cmake --build build --config Release
+```
+
+3. **Firma digitale per Pro Tools Retail**:
+   - **Pro Tools Developer Build** carica direttamente il bundle `TrackNotes.aaxplugin` non firmato per test e sviluppo.
+   - **Pro Tools Retail** richiede la firma del bundle `.aaxplugin` tramite **PACE Eden / iLok WrapTool** (`wraptool sign ...`).
+
+Percorsi di installazione AAX:
+- macOS: `/Library/Application Support/Avid/Audio/Plug-Ins/TrackNotes.aaxplugin`
+- Windows: `C:\Program Files\Common Files\Avid\Audio\Plug-Ins\TrackNotes.aaxplugin`
+
+---
+
+## Build automatiche su GitHub Actions
+
+Il repository include già [`.github/workflows/build.yml`](.github/workflows/build.yml): se carichi il progetto su GitHub, GitHub Actions compila automaticamente e carica come artefatti scaricabili:
+- **macOS**: `TrackNotes.vst3` + `TrackNotes.component` (Universal Apple Silicon + Intel)
+- **Windows**: `TrackNotes.vst3` (x64)
+- **Linux**: `TrackNotes.vst3` (x64)
+
+---
+
+## Struttura del progetto
+
+```text
+TrackNotes/
+├── CMakeLists.txt
+├── .github/workflows/build.yml
+├── Source/
+│   ├── Model/
+│   │   ├── ImageCompressor.{h,cpp}      # Ridimensionamento e compressione JPEG
+│   │   ├── NoteImage.h                  # Struttura dati immagine incorporata
+│   │   └── NoteDocument.{h,cpp}         # Modello stato, serializzazione DAW e .tracknotes
+│   ├── UI/
+│   │   ├── Theme.{h,cpp}                # Palette dark studio e LookAndFeel
+│   │   ├── SettingsBar.{h,cpp}          # Barra titolo, preset compressione, Esporta/Importa
+│   │   ├── ImageGalleryComponent.{h,cpp}# Griglia miniature responsive e dropzone
+│   │   └── ImageLightbox.{h,cpp}        # Visualizzatore zoom/pan, didascalia, Salva JPG
+│   ├── PluginProcessor.{h,cpp}          # Pass-through audio 0-latenza e persistenza DAW
+│   └── PluginEditor.{h,cpp}             # Interfaccia ridimensionabile e drag & drop
+└── Tests/
+    └── TrackNotesTests.cpp              # Test automatici su compressione, stato DAW e audio
+```

@@ -1,0 +1,90 @@
+name: Build TrackNotes (macOS, Windows, Linux)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    name: macOS (VST3 + AU Universal)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake (Universal arm64 + x86_64)
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build VST3, AU, Standalone & Tests
+        run: cmake --build build --parallel
+
+      - name: Run Unit Tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Upload macOS Plugins
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrackNotes-macOS-VST3-AU
+          path: |
+            build/TrackNotes_artefacts/Release/VST3/TrackNotes.vst3
+            build/TrackNotes_artefacts/Release/AU/TrackNotes.component
+            build/TrackNotes_artefacts/Release/Standalone/TrackNotes.app
+
+  build-windows:
+    name: Windows (VST3 x64)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -B build -A x64
+
+      - name: Build VST3, Standalone & Tests
+        run: cmake --build build --config Release --parallel
+
+      - name: Run Unit Tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Upload Windows VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrackNotes-Windows-VST3
+          path: |
+            build/TrackNotes_artefacts/Release/VST3/TrackNotes.vst3
+            build/TrackNotes_artefacts/Release/Standalone/TrackNotes.exe
+
+  build-linux:
+    name: Linux (VST3 x64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install JUCE Linux Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config xvfb \
+            libasound2-dev libfreetype-dev libfontconfig-dev \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libxcomposite-dev libgl-dev
+
+      - name: Configure CMake
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3 & Tests
+        run: cmake --build build --parallel
+
+      - name: Run Unit Tests
+        run: xvfb-run -a ctest --test-dir build --output-on-failure
+
+      - name: Upload Linux VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrackNotes-Linux-VST3
+          path: |
+            build/TrackNotes_artefacts/Release/VST3/TrackNotes.vst3
+            build/TrackNotes_artefacts/Release/Standalone/TrackNotes

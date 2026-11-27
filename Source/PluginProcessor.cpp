@@ -1,0 +1,309 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+TrackNotesAudioProcessor::TrackNotesAudioProcessor()
+    : AudioProcessor (BusesProperties()
+                          .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+{
+    setLatencySamples (0);
+}
+
+TrackNotesAudioProcessor::~TrackNotesAudioProcessor()
+{
+    cancelPendingUpdate();
+}
+
+const juce::String TrackNotesAudioProcessor::getName() const
+{
+    return JucePlugin_Name;
+}
+
+void TrackNotesAudioProcessor::prepareToPlay (double, int)
+{
+    setLatencySamples (0);
+}
+
+void TrackNotesAudioProcessor::releaseResources()
+{
+}
+
+bool TrackNotesAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto& mainIn  = layouts.getMainInputChannelSet();
+    const auto& mainOut = layouts.getMainOutputChannelSet();
+
+    if (mainIn != mainOut)
+        return false;
+
+    return ! mainOut.isDisabled();
+}
+
+void TrackNotesAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
+                                             juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+
+    const int totalNumInputChannels  = getTotalNumInputChannels();
+    const int totalNumOutputChannels = getTotalNumOutputChannels();
+
+    for (int ch = totalNumInputChannels; ch < totalNumOutputChannels; ++ch)
+        buffer.clear (ch, 0, buffer.getNumSamples());
+}
+
+void TrackNotesAudioProcessor::processBlock (juce::AudioBuffer<double>& buffer,
+                                             juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+
+    const int totalNumInputChannels  = getTotalNumInputChannels();
+    const int totalNumOutputChannels = getTotalNumOutputChannels();
+
+    for (int ch = totalNumInputChannels; ch < totalNumOutputChannels; ++ch)
+        buffer.clear (ch, 0, buffer.getNumSamples());
+}
+
+void TrackNotesAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer,
+                                                     juce::MidiBuffer& midi)
+{
+    processBlock (buffer, midi);
+}
+
+void TrackNotesAudioProcessor::processBlockBypassed (juce::AudioBuffer<double>& buffer,
+                                                     juce::MidiBuffer& midi)
+{
+    processBlock (buffer, midi);
+}
+
+juce::AudioProcessorEditor* TrackNotesAudioProcessor::createEditor()
+{
+    return new TrackNotesAudioProcessorEditor (*this);
+}
+
+void TrackNotesAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    const juce::ScopedLock lock (stateLock);
+    destData = document.serializeToMemoryBlock();
+}
+
+void TrackNotesAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    tracknotes::NoteDocument loaded;
+    if (! tracknotes::NoteDocument::deserializeFromMemoryBlock (data, sizeInBytes, loaded))
+        return;
+
+    {
+        const juce::ScopedLock lock (stateLock);
+        document = std::move (loaded);
+    }
+
+    triggerAsyncUpdate();
+}
+
+tracknotes::NoteDocument TrackNotesAudioProcessor::getDocumentCopy() const
+{
+    const juce::ScopedLock lock (stateLock);
+    return document;
+}
+
+void TrackNotesAudioProcessor::setTitle (const juce::String& newTitle, bool notifyHost)
+{
+    bool changed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        if (document.title != newTitle)
+        {
+            document.title = newTitle;
+            changed = true;
+        }
+    }
+
+    if (changed && notifyHost)
+        notifyHostStateChanged();
+}
+
+void TrackNotesAudioProcessor::setNotes (const juce::String& newNotes, bool notifyHost)
+{
+    bool changed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        if (document.notes != newNotes)
+        {
+            document.notes = newNotes;
+            changed = true;
+        }
+    }
+
+    if (changed && notifyHost)
+        notifyHostStateChanged();
+}
+
+void TrackNotesAudioProcessor::setCompressionPreset (tracknotes::CompressionPreset preset)
+{
+    bool changed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        if (document.compressionPreset != preset)
+        {
+            document.compressionPreset = preset;
+            changed = true;
+        }
+    }
+
+    if (changed)
+        notifyHostStateChanged();
+}
+
+tracknotes::CompressedImageResult TrackNotesAudioProcessor::addImageFromFile (const juce::File& file,
+                                                                              juce::String* outImageId)
+{
+    tracknotes::CompressionPreset preset = tracknotes::CompressionPreset::Balanced;
+    {
+        const juce::ScopedLock lock (stateLock);
+        preset = document.compressionPreset;
+    }
+
+    auto compressed = tracknotes::ImageCompressor::compressFromFile (file, preset);
+    if (! compressed.success)
+        return compressed;
+
+    tracknotes::NoteImage img;
+    img.id = juce::Uuid().toString();
+    img.caption = file.getFileNameWithoutExtension();
+    img.width = compressed.width;
+    img.height = compressed.height;
+    img.addedEpochMs = juce::Time::currentTimeMillis();
+    img.jpegData = compressed.jpegData;
+
+    if (outImageId != nullptr)
+        *outImageId = img.id;
+
+    {
+        const juce::ScopedLock lock (stateLock);
+        document.images.push_back (std::move (img));
+    }
+
+    notifyHostStateChanged();
+    return compressed;
+}
+
+bool TrackNotesAudioProcessor::updateImageCaption (const juce::String& imageId,
+                                                   const juce::String& newCaption)
+{
+    bool changed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        if (auto* img = document.findImageById (imageId))
+        {
+            if (img->caption != newCaption)
+            {
+                img->caption = newCaption;
+                changed = true;
+            }
+        }
+    }
+
+    if (changed)
+        notifyHostStateChanged();
+
+    return changed;
+}
+
+bool TrackNotesAudioProcessor::removeImage (const juce::String& imageId)
+{
+    bool removed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        removed = document.removeImageById (imageId);
+    }
+
+    if (removed)
+        notifyHostStateChanged();
+
+    return removed;
+}
+
+bool TrackNotesAudioProcessor::moveImage (size_t fromIndex, size_t toIndex)
+{
+    bool moved = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        moved = document.moveImage (fromIndex, toIndex);
+    }
+
+    if (moved)
+        notifyHostStateChanged();
+
+    return moved;
+}
+
+int TrackNotesAudioProcessor::recompressAllImages (tracknotes::CompressionPreset preset)
+{
+    int count = 0;
+    {
+        const juce::ScopedLock lock (stateLock);
+        count = document.recompressAllImages (preset);
+    }
+
+    notifyHostStateChanged();
+    return count;
+}
+
+bool TrackNotesAudioProcessor::exportDocumentToFile (const juce::File& file) const
+{
+    const juce::ScopedLock lock (stateLock);
+    return document.saveToFile (file);
+}
+
+bool TrackNotesAudioProcessor::importDocumentFromFile (const juce::File& file, bool mergeWithExisting)
+{
+    tracknotes::NoteDocument loaded;
+    if (! tracknotes::NoteDocument::loadFromFile (file, loaded))
+        return false;
+
+    {
+        const juce::ScopedLock lock (stateLock);
+        if (mergeWithExisting)
+            document.mergeFrom (loaded);
+        else
+            document = std::move (loaded);
+    }
+
+    notifyHostStateChanged();
+    return true;
+}
+
+void TrackNotesAudioProcessor::clearDocument()
+{
+    {
+        const juce::ScopedLock lock (stateLock);
+        document.clear();
+    }
+
+    notifyHostStateChanged();
+}
+
+void TrackNotesAudioProcessor::notifyHostStateChanged()
+{
+    updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+}
+
+void TrackNotesAudioProcessor::addDocumentListener (Listener* listener)
+{
+    listeners.add (listener);
+}
+
+void TrackNotesAudioProcessor::removeDocumentListener (Listener* listener)
+{
+    listeners.remove (listener);
+}
+
+void TrackNotesAudioProcessor::handleAsyncUpdate()
+{
+    listeners.call ([] (Listener& l) { l.documentChangedFromHost(); });
+}
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new TrackNotesAudioProcessor();
+}

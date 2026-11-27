@@ -1,0 +1,349 @@
+#include "Model/ImageCompressor.h"
+#include "Model/NoteDocument.h"
+#include "PluginProcessor.h"
+
+#include <juce_core/juce_core.h>
+#include <juce_events/juce_events.h>
+#include <juce_graphics/juce_graphics.h>
+
+#include <cmath>
+#include <iostream>
+
+namespace
+{
+
+juce::Image createSyntheticPhoto (int width, int height)
+{
+    juce::Image img (juce::Image::ARGB, width, height, true);
+    juce::Graphics g (img);
+
+    juce::ColourGradient grad (juce::Colour (0xff202634), 0.0f, 0.0f,
+                               juce::Colour (0xff4f8cff), static_cast<float> (width), static_cast<float> (height), false);
+    g.setGradientFill (grad);
+    g.fillAll();
+
+    // Draw simulated hardware knobs & panel lines
+    g.setColour (juce::Colours::white.withAlpha (0.85f));
+    for (int i = 0; i < 6; ++i)
+    {
+        const float cx = static_cast<float> (width) * (0.15f + static_cast<float> (i) * 0.14f);
+        const float cy = static_cast<float> (height) * 0.5f;
+        const float r = static_cast<float> (std::min (width, height)) * 0.08f;
+        g.drawEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f, 4.0f);
+        g.drawLine (cx, cy, cx + r * 0.6f, cy - r * 0.6f, 3.0f);
+    }
+
+    return img;
+}
+
+class TrackNotesUnitTests final : public juce::UnitTest
+{
+public:
+    TrackNotesUnitTests() : juce::UnitTest ("TrackNotes Core Tests", "TrackNotes") {}
+
+    void runTest() override
+    {
+        testImageCompressionAndResizing();
+        testDawStateRoundTrip();
+        testCorruptStateResilience();
+        testExportImportReplaceAndMerge();
+        testAudioPassThroughAndLayouts();
+        testEditorInstantiationAndSnapshot();
+    }
+
+private:
+    void testImageCompressionAndResizing()
+    {
+        beginTest ("Image compression and resizing presets");
+
+        auto bigPhoto = createSyntheticPhoto (3200, 2400);
+
+        // Save as PNG to measure realistic uncompressed/lossless file size
+        auto tempPng = juce::File::createTempFile ("_tracknotes_test.png");
+        {
+            juce::FileOutputStream out (tempPng);
+            juce::PNGImageFormat png;
+            expect (png.writeImageToStream (bigPhoto, out));
+        }
+
+        const auto compact  = tracknotes::ImageCompressor::compressFromFile (tempPng, tracknotes::CompressionPreset::Compact);
+        const auto balanced = tracknotes::ImageCompressor::compressFromFile (tempPng, tracknotes::CompressionPreset::Balanced);
+        const auto high     = tracknotes::ImageCompressor::compressFromFile (tempPng, tracknotes::CompressionPreset::High);
+
+        expect (compact.success);
+        expect (balanced.success);
+        expect (high.success);
+
+        expectEquals (compact.width, 1024);
+        expectEquals (compact.height, 768);
+        expectEquals (balanced.width, 1600);
+        expectEquals (balanced.height, 1200);
+        expectEquals (high.width, 2400);
+        expectEquals (high.height, 1800);
+
+        expect (compact.jpegData.getSize() < balanced.jpegData.getSize());
+        expect (balanced.jpegData.getSize() < high.jpegData.getSize());
+
+        auto decoded = tracknotes::ImageCompressor::decodeFromMemory (balanced.jpegData);
+        expect (decoded.isValid());
+        expectEquals (decoded.getWidth(), 1600);
+        expectEquals (decoded.getHeight(), 1200);
+
+        // Recompress High -> Compact
+        auto recompressed = tracknotes::ImageCompressor::recompressFromMemory (high.jpegData,
+                                                                               tracknotes::CompressionPreset::Compact);
+        expect (recompressed.success);
+        expectEquals (recompressed.width, 1024);
+        expectEquals (recompressed.height, 768);
+        expect (recompressed.jpegData.getSize() < high.jpegData.getSize());
+
+        tempPng.deleteFile();
+    }
+
+    void testDawStateRoundTrip()
+    {
+        beginTest ("DAW getStateInformation / setStateInformation round-trip");
+
+        auto imgFile = juce::File::createTempFile ("_tracknotes_amp.png");
+        {
+            juce::FileOutputStream out (imgFile);
+            juce::PNGImageFormat png;
+            expect (png.writeImageToStream (createSyntheticPhoto (2000, 1000), out));
+        }
+
+        TrackNotesAudioProcessor sourceProc;
+        sourceProc.setTitle ("Chitarra Ritmica - Marshall JCM800", false);
+        sourceProc.setNotes ("Mic: SM57 a 3cm dal cono\nPreamp: Neve 1073 (+35 dB)\nTonalita': Mi minore, piu' brillante sul ritornello!", false);
+        sourceProc.setCompressionPreset (tracknotes::CompressionPreset::Balanced);
+
+        juce::String imgId;
+        auto addRes = sourceProc.addImageFromFile (imgFile, &imgId);
+        expect (addRes.success);
+        expect (imgId.isNotEmpty());
+        expect (sourceProc.updateImageCaption (imgId, "Pannello frontale JCM800"));
+
+        // Simulate DAW saving project state
+        juce::MemoryBlock dawStateChunk;
+        sourceProc.getStateInformation (dawStateChunk);
+        expect (dawStateChunk.getSize() > 100);
+
+        // Simulate reopening project in a brand new plugin instance
+        TrackNotesAudioProcessor restoredProc;
+        restoredProc.setStateInformation (dawStateChunk.getData(), static_cast<int> (dawStateChunk.getSize()));
+
+        const auto restoredDoc = restoredProc.getDocumentCopy();
+        expectEquals (restoredDoc.title, juce::String ("Chitarra Ritmica - Marshall JCM800"));
+        expect (restoredDoc.notes.contains ("Neve 1073"));
+        expect (restoredDoc.notes.contains ("Tonalita': Mi minore, piu' brillante"));
+        expect (restoredDoc.compressionPreset == tracknotes::CompressionPreset::Balanced);
+        expectEquals (static_cast<int> (restoredDoc.images.size()), 1);
+
+        if (! restoredDoc.images.empty())
+        {
+            expectEquals (restoredDoc.images[0].caption, juce::String ("Pannello frontale JCM800"));
+            expectEquals (restoredDoc.images[0].width, 1600);
+            expectEquals (restoredDoc.images[0].height, 800);
+            expect (restoredDoc.images[0].jpegData == addRes.jpegData);
+        }
+
+        imgFile.deleteFile();
+    }
+
+    void testCorruptStateResilience()
+    {
+        beginTest ("Corrupt and empty DAW state resilience");
+
+        tracknotes::NoteDocument doc;
+        expect (! tracknotes::NoteDocument::deserializeFromMemoryBlock (nullptr, 0, doc));
+
+        const char garbage[] = "NOT_A_VALID_TRACKNOTES_CHUNK";
+        expect (! tracknotes::NoteDocument::deserializeFromMemoryBlock (garbage, static_cast<int> (sizeof (garbage)), doc));
+
+        // Ensure existing processor state is preserved if host passes invalid state
+        TrackNotesAudioProcessor proc;
+        proc.setTitle ("Preserved Title", false);
+        proc.setStateInformation (garbage, static_cast<int> (sizeof (garbage)));
+        expectEquals (proc.getDocumentCopy().title, juce::String ("Preserved Title"));
+    }
+
+    void testExportImportReplaceAndMerge()
+    {
+        beginTest ("Export and import .tracknotes cards (replace & merge)");
+
+        auto imgFile = juce::File::createTempFile ("_tracknotes_pedal.png");
+        {
+            juce::FileOutputStream out (imgFile);
+            juce::PNGImageFormat png;
+            expect (png.writeImageToStream (createSyntheticPhoto (1200, 900), out));
+        }
+
+        auto cardFile = juce::File::createTempFile ("_tracknotes_card.tracknotes");
+
+        TrackNotesAudioProcessor procA;
+        procA.setTitle ("Voce Lead", false);
+        procA.setNotes ("U87 -> 1073 -> 1176 (4:1)", false);
+        expect (procA.addImageFromFile (imgFile).success);
+        expect (procA.exportDocumentToFile (cardFile));
+        expect (cardFile.existsAsFile());
+
+        // Replace import into fresh processor
+        TrackNotesAudioProcessor procB;
+        expect (procB.importDocumentFromFile (cardFile, false));
+        expectEquals (procB.getDocumentCopy().title, juce::String ("Voce Lead"));
+        expectEquals (static_cast<int> (procB.getDocumentCopy().images.size()), 1);
+
+        // Merge import into processor with existing content
+        TrackNotesAudioProcessor procC;
+        procC.setTitle ("Cori", false);
+        procC.setNotes ("Note esistenti", false);
+        expect (procC.addImageFromFile (imgFile).success);
+        expect (procC.importDocumentFromFile (cardFile, true));
+
+        const auto merged = procC.getDocumentCopy();
+        expectEquals (merged.title, juce::String ("Cori"));
+        expect (merged.notes.contains ("Note esistenti"));
+        expect (merged.notes.contains ("U87 -> 1073 -> 1176"));
+        expectEquals (static_cast<int> (merged.images.size()), 2);
+        expect (merged.images[0].id != merged.images[1].id);
+
+        imgFile.deleteFile();
+        cardFile.deleteFile();
+    }
+
+    void testAudioPassThroughAndLayouts()
+    {
+        beginTest ("Zero-latency transparent audio pass-through and bus layouts");
+
+        TrackNotesAudioProcessor proc;
+        expectEquals (proc.getLatencySamples(), 0);
+        expectEquals (proc.getTailLengthSeconds(), 0.0);
+
+        // Symmetric layouts accepted
+        {
+            juce::AudioProcessor::BusesLayout mono;
+            mono.inputBuses.add (juce::AudioChannelSet::mono());
+            mono.outputBuses.add (juce::AudioChannelSet::mono());
+            expect (proc.isBusesLayoutSupported (mono));
+
+            juce::AudioProcessor::BusesLayout stereo;
+            stereo.inputBuses.add (juce::AudioChannelSet::stereo());
+            stereo.outputBuses.add (juce::AudioChannelSet::stereo());
+            expect (proc.isBusesLayoutSupported (stereo));
+
+            juce::AudioProcessor::BusesLayout surround;
+            surround.inputBuses.add (juce::AudioChannelSet::create5point1());
+            surround.outputBuses.add (juce::AudioChannelSet::create5point1());
+            expect (proc.isBusesLayoutSupported (surround));
+
+            // Asymmetric layout rejected
+            juce::AudioProcessor::BusesLayout asymmetric;
+            asymmetric.inputBuses.add (juce::AudioChannelSet::mono());
+            asymmetric.outputBuses.add (juce::AudioChannelSet::stereo());
+            expect (! proc.isBusesLayoutSupported (asymmetric));
+        }
+
+        proc.prepareToPlay (48000.0, 256);
+
+        juce::AudioBuffer<float> buffer (2, 256);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < 256; ++i)
+                buffer.setSample (ch, i, std::sin (0.05f * static_cast<float> (i) + static_cast<float> (ch)));
+
+        juce::AudioBuffer<float> expected;
+        expected.makeCopyOf (buffer);
+
+        juce::MidiBuffer midi;
+        proc.processBlock (buffer, midi);
+
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < 256; ++i)
+                expectEquals (buffer.getSample (ch, i), expected.getSample (ch, i));
+    }
+
+    void testEditorInstantiationAndSnapshot()
+    {
+        beginTest ("Plugin editor instantiation, resize, and rendering");
+
+        auto imgFile1 = juce::File::createTempFile ("_tracknotes_1176.png");
+        auto imgFile2 = juce::File::createTempFile ("_tracknotes_amp.png");
+        {
+            juce::FileOutputStream out1 (imgFile1);
+            juce::PNGImageFormat png;
+            expect (png.writeImageToStream (createSyntheticPhoto (1800, 1100), out1));
+
+            juce::FileOutputStream out2 (imgFile2);
+            expect (png.writeImageToStream (createSyntheticPhoto (1400, 1050), out2));
+        }
+
+        TrackNotesAudioProcessor proc;
+        proc.setTitle ("Voce Lead - Catena Hardware", false);
+        proc.setNotes (
+            "Microfono: Neumann U87 (Cardioide, pad OFF)\n"
+            "Preamp: Neve 1073 - Gain +40dB, HPF 80Hz\n"
+            "Compressore: 1176 Rev A - Ratio 4:1, Attack 3, Release 7\n"
+            "Note: distanza 18cm dal pop filter. Ripetere stesso gain sui ritornelli.",
+            false);
+
+        juce::String id1, id2;
+        expect (proc.addImageFromFile (imgFile1, &id1).success);
+        expect (proc.addImageFromFile (imgFile2, &id2).success);
+        expect (proc.updateImageCaption (id1, "1176 Rev A - Settaggio"));
+        expect (proc.updateImageCaption (id2, "Neve 1073 + EQ"));
+
+        std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+        expect (editor != nullptr);
+
+        if (editor != nullptr)
+        {
+            editor->setBounds (0, 0, 900, 580);
+            auto snapshot = editor->createComponentSnapshot (editor->getLocalBounds());
+            expect (snapshot.isValid());
+            expectEquals (snapshot.getWidth(), 900);
+            expectEquals (snapshot.getHeight(), 580);
+
+            const auto snapshotPath = juce::SystemStats::getEnvironmentVariable ("TRACKNOTES_SNAPSHOT_PATH", {});
+            if (snapshotPath.isNotEmpty())
+            {
+                juce::File outFile (snapshotPath);
+                outFile.deleteFile();
+                juce::FileOutputStream out (outFile);
+                juce::PNGImageFormat png;
+                expect (png.writeImageToStream (snapshot, out));
+            }
+
+            // Also verify compact stacked layout
+            editor->setBounds (0, 0, 640, 480);
+            auto compactSnap = editor->createComponentSnapshot (editor->getLocalBounds());
+            expect (compactSnap.isValid());
+        }
+
+        imgFile1.deleteFile();
+        imgFile2.deleteFile();
+    }
+};
+
+} // namespace
+
+int main()
+{
+    juce::ScopedJuceInitialiser_GUI juceInit;
+
+    TrackNotesUnitTests tests;
+    juce::UnitTestRunner runner;
+    runner.setAssertOnFailure (false);
+    runner.runTests ({ &tests });
+
+    int failures = 0;
+    for (int i = 0; i < runner.getNumResults(); ++i)
+    {
+        const auto* res = runner.getResult (i);
+        failures += res->failures;
+    }
+
+    if (failures == 0)
+        std::cout << "ALL TRACKNOTES TESTS PASSED!" << std::endl;
+    else
+        std::cerr << "TRACKNOTES TESTS FAILED: " << failures << " failure(s)." << std::endl;
+
+    return failures == 0 ? 0 : 1;
+}
