@@ -26,14 +26,21 @@ jobs:
       - name: Run Unit Tests
         run: ctest --test-dir build --output-on-failure
 
+      - name: Stage macOS Distribution Kit
+        run: |
+          mkdir -p macos-dist/VST3 macos-dist/AU macos-dist/Standalone
+          cp -R build/TrackNotes_artefacts/Release/VST3/TrackNotes.vst3 macos-dist/VST3/
+          cp -R build/TrackNotes_artefacts/Release/AU/TrackNotes.component macos-dist/AU/
+          cp -R build/TrackNotes_artefacts/Release/Standalone/TrackNotes.app macos-dist/Standalone/
+          cp Packaging/macOS/Installa-TrackNotes.command macos-dist/
+          cp Packaging/macOS/LEGGIMI-macOS.txt macos-dist/
+          chmod +x macos-dist/Installa-TrackNotes.command
+
       - name: Upload macOS Plugins
         uses: actions/upload-artifact@v7
         with:
           name: TrackNotes-macOS-VST3-AU
-          path: |
-            build/TrackNotes_artefacts/Release/VST3/TrackNotes.vst3
-            build/TrackNotes_artefacts/Release/AU/TrackNotes.component
-            build/TrackNotes_artefacts/Release/Standalone/TrackNotes.app
+          path: macos-dist/
 
   build-windows:
     name: Windows (VST3 x64)

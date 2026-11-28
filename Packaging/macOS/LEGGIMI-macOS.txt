@@ -1,0 +1,18 @@
+TrackNotes — Lucio Ardito (macOS VST3 + AU + Standalone)
+========================================================
+
+INSTALLAZIONE RAPIDA (1 CLIC)
+-----------------------------
+1. Estrai completamente questo archivio ZIP.
+2. Fai TASTO DESTRO su "Installa-TrackNotes.command" -> "Apri".
+   - Se macOS mostra un avviso di sicurezza la prima volta:
+     vai in Impostazioni di Sistema -> Privacy e sicurezza ->
+     scorri in basso e clicca "Apri comunque", poi conferma "Apri".
+3. Lo script installa automaticamente:
+   - VST3:       ~/Library/Audio/Plug-Ins/VST3/TrackNotes.vst3
+   - AU:         ~/Library/Audio/Plug-Ins/Components/TrackNotes.component
+   - Standalone: /Applications/TrackNotes.app (oppure ~/Applications)
+   e rimuove la quarantena Gatekeeper + aggiorna la cache AU di Logic Pro.
+4. Riavvia la tua DAW: troverai il plugin sotto "Lucio Ardito -> TrackNotes".
+
+Supporto e caffe' su Ko-fi: https://ko-fi.com/lucio54341

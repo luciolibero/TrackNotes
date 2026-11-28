@@ -56,7 +56,7 @@ Percorsi di installazione standard su macOS:
 - VST3: `~/Library/Audio/Plug-Ins/VST3/` (o `/Library/Audio/Plug-Ins/VST3/`)
 - AU: `~/Library/Audio/Plug-Ins/Components/` (o `/Library/Audio/Plug-Ins/Components/`)
 
-> **Nota AU (Logic Pro):** dopo aver copiato `TrackNotes.component`, potresti dover riavviare macOS o eseguire `killall -9 AudioComponentRegistrar` affinché Logic rilevi subito il nuovo Audio Unit.
+> **Installazione automatica dal pacchetto precompilato:** lo ZIP macOS include [`Installa-TrackNotes.command`](Packaging/macOS/Installa-TrackNotes.command) che copia VST3, AU e Standalone nelle cartelle corrette, rimuove la quarantena Gatekeeper (`xattr -cr`), applica la firma locale `ad-hoc` (`codesign`) e aggiorna la cache AU (`AudioComponentRegistrar`). Fai **Tasto destro → Apri** sullo script.
 
 ---
 
