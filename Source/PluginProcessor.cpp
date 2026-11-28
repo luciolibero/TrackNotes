@@ -7,10 +7,12 @@ TrackNotesAudioProcessor::TrackNotesAudioProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
     setLatencySamples (0);
+    instanceNumber = tracknotes::InstanceRegistry::getInstance().registerProcessor (this);
 }
 
 TrackNotesAudioProcessor::~TrackNotesAudioProcessor()
 {
+    tracknotes::InstanceRegistry::getInstance().unregisterProcessor (this);
     cancelPendingUpdate();
 }
 
@@ -100,10 +102,54 @@ void TrackNotesAudioProcessor::setStateInformation (const void* data, int sizeIn
     triggerAsyncUpdate();
 }
 
+void TrackNotesAudioProcessor::updateTrackProperties (const TrackProperties& properties)
+{
+    {
+        const juce::ScopedLock lock (stateLock);
+        if (properties.name.has_value())
+            dawTrackName = *properties.name;
+        if (properties.colourARGB.has_value())
+        {
+            dawTrackColour = juce::Colour (*properties.colourARGB);
+            hasDawTrackColour = true;
+        }
+    }
+
+    triggerAsyncUpdate();
+}
+
 tracknotes::NoteDocument TrackNotesAudioProcessor::getDocumentCopy() const
 {
     const juce::ScopedLock lock (stateLock);
     return document;
+}
+
+tracknotes::TrackSnapshot TrackNotesAudioProcessor::captureTrackSnapshot() const
+{
+    const juce::ScopedLock lock (stateLock);
+    tracknotes::TrackSnapshot snap;
+    snap.instanceNumber = instanceNumber;
+    snap.dawTrackName = dawTrackName;
+    snap.dawTrackColour = dawTrackColour;
+    snap.hasDawTrackColour = hasDawTrackColour;
+    snap.document = document;
+    return snap;
+}
+
+std::vector<tracknotes::TrackSnapshot> TrackNotesAudioProcessor::captureAllSessionSnapshots() const
+{
+    return tracknotes::InstanceRegistry::getInstance().captureAllSnapshots();
+}
+
+size_t TrackNotesAudioProcessor::getActiveSessionInstanceCount() const
+{
+    return tracknotes::InstanceRegistry::getInstance().getInstanceCount();
+}
+
+juce::String TrackNotesAudioProcessor::getDawTrackName() const
+{
+    const juce::ScopedLock lock (stateLock);
+    return dawTrackName;
 }
 
 void TrackNotesAudioProcessor::setTitle (const juce::String& newTitle, bool notifyHost)

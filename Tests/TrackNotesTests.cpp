@@ -1,5 +1,7 @@
 #include "Model/ImageCompressor.h"
+#include "Model/InstanceRegistry.h"
 #include "Model/NoteDocument.h"
+#include "Model/SessionPdfExporter.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 
@@ -49,6 +51,7 @@ public:
         testCorruptStateResilience();
         testExportImportReplaceAndMerge();
         testExifOrientationAndManualRotation();
+        testInstanceRegistryAndSessionPdfExport();
         testAudioPassThroughAndLayouts();
         testEditorInstantiationAndSnapshot();
     }
@@ -269,6 +272,118 @@ private:
         expectEquals (proc.getDocumentCopy().images[0].height, 1200);
 
         rectFile.deleteFile();
+    }
+
+    void testInstanceRegistryAndSessionPdfExport()
+    {
+        beginTest ("Multi-instance DAW session registry and multi-page PDF export");
+
+        expectEquals (static_cast<int> (tracknotes::InstanceRegistry::getInstance().getInstanceCount()), 0);
+
+        auto photo1 = juce::File::createTempFile ("_tracknotes_pdf1.png");
+        auto photo2 = juce::File::createTempFile ("_tracknotes_pdf2.png");
+        auto photo3 = juce::File::createTempFile ("_tracknotes_pdf3.png");
+        {
+            juce::PNGImageFormat png;
+            { juce::FileOutputStream out (photo1); expect (png.writeImageToStream (createSyntheticPhoto (1600, 1000), out)); }
+            { juce::FileOutputStream out (photo2); expect (png.writeImageToStream (createSyntheticPhoto (1200, 900), out)); }
+            { juce::FileOutputStream out (photo3); expect (png.writeImageToStream (createSyntheticPhoto (900, 1200), out)); }
+        }
+
+        {
+            TrackNotesAudioProcessor p1;
+            TrackNotesAudioProcessor p2;
+            TrackNotesAudioProcessor p3;
+
+            expectEquals (static_cast<int> (tracknotes::InstanceRegistry::getInstance().getInstanceCount()), 3);
+            expectEquals (static_cast<int> (p1.getActiveSessionInstanceCount()), 3);
+
+            juce::AudioProcessor::TrackProperties tp1;
+            tp1.name = "Voce Lead";
+            tp1.colourARGB = 0xffd94f70u;
+            p1.updateTrackProperties (tp1);
+            p1.setTitle ("Catena Neve + 1176", false);
+            p1.setNotes (juce::String::fromUTF8 (
+                "Microfono: Neumann U87 (cardioide, pad OFF, filtro 80 Hz).\n"
+                "Preamp: Neve 1073 (+40 dB) -> Compressore 1176 Rev A (Ratio 4:1, Attack 3, Release 7).\n"
+                "Note: ripetere la stessa distanza sul ritornello finale, pi\xc3\xb9 brillante sui 10 kHz."), false);
+            juce::String id1, id2;
+            expect (p1.addImageFromFile (photo1, &id1).success);
+            expect (p1.addImageFromFile (photo2, &id2).success);
+            expect (p1.updateImageCaption (id1, "1176 Rev A - Pannello frontale"));
+            expect (p1.updateImageCaption (id2, "Neve 1073 - Gain ed EQ"));
+
+            juce::AudioProcessor::TrackProperties tp2;
+            tp2.name = "Chitarra Crunch";
+            tp2.colourARGB = 0xffe89f38u;
+            p2.updateTrackProperties (tp2);
+            p2.setTitle ("Marshall JCM800 + SM57", false);
+            p2.setNotes (juce::String::fromUTF8 (
+                "Amplificatore: JCM800 2203, Preamp 6.5, Master 4, Bass 5, Mid 7, Treble 6, Presence 4.\n"
+                "Microfono: Shure SM57 leggermente fuori asse a 3 cm dalla griglia."), false);
+            juce::String id3;
+            expect (p2.addImageFromFile (photo3, &id3).success);
+            expect (p2.updateImageCaption (id3, "Posizione SM57 su cassa 4x12"));
+
+            juce::AudioProcessor::TrackProperties tp3;
+            tp3.name = "Basso DI";
+            tp3.colourARGB = 0xff34b37eu;
+            p3.updateTrackProperties (tp3);
+            p3.setNotes ("Fender Precision 1974 -> Avalon U5 (Tone 3, Boost +12 dB). Solo note testuali.", false);
+
+            const auto snapshots = p1.captureAllSessionSnapshots();
+            expectEquals (static_cast<int> (snapshots.size()), 3);
+            expectEquals (snapshots[0].dawTrackName, juce::String ("Voce Lead"));
+            expectEquals (snapshots[1].dawTrackName, juce::String ("Chitarra Crunch"));
+            expectEquals (snapshots[2].dawTrackName, juce::String ("Basso DI"));
+
+            // Mode 1: Notes + Images
+            tracknotes::PdfExportOptions optsAll;
+            optsAll.contentMode = tracknotes::PdfContentMode::NotesAndImages;
+            juce::String err;
+            auto pdfAll = tracknotes::SessionPdfExporter::generatePdfBytes (snapshots, optsAll, &err);
+            expect (pdfAll.getSize() > 5000);
+            const auto pdfAllStr = juce::String::fromUTF8 (static_cast<const char*> (pdfAll.getData()),
+                                                           static_cast<int> (std::min<size_t> (pdfAll.getSize(), 64)));
+            expect (pdfAllStr.startsWith ("%PDF-1.4"));
+
+            const auto rawAll = std::string (static_cast<const char*> (pdfAll.getData()), pdfAll.getSize());
+            expect (rawAll.find ("/Filter /DCTDecode") != std::string::npos);
+            expect (rawAll.find ("%%EOF") != std::string::npos);
+
+            // Optional sample PDF dump for visual inspection
+            const auto samplePdfPath = juce::SystemStats::getEnvironmentVariable ("TRACKNOTES_PDF_SAMPLE_PATH", {});
+            if (samplePdfPath.isNotEmpty())
+            {
+                juce::File pdfOut (samplePdfPath);
+                expect (tracknotes::SessionPdfExporter::exportToPdf (pdfOut, snapshots, optsAll, &err));
+                expect (pdfOut.existsAsFile());
+            }
+
+            // Mode 2: Notes Only (must contain NO JPEG image XObjects)
+            tracknotes::PdfExportOptions optsNotes;
+            optsNotes.contentMode = tracknotes::PdfContentMode::NotesOnly;
+            auto pdfNotes = tracknotes::SessionPdfExporter::generatePdfBytes (snapshots, optsNotes, &err);
+            expect (pdfNotes.getSize() > 1000);
+            expect (pdfNotes.getSize() < pdfAll.getSize());
+            const auto rawNotes = std::string (static_cast<const char*> (pdfNotes.getData()), pdfNotes.getSize());
+            expect (rawNotes.find ("/Filter /DCTDecode") == std::string::npos);
+
+            // Mode 3: Images Only (must embed JPEGs)
+            tracknotes::PdfExportOptions optsImages;
+            optsImages.contentMode = tracknotes::PdfContentMode::ImagesOnly;
+            auto pdfImages = tracknotes::SessionPdfExporter::generatePdfBytes (snapshots, optsImages, &err);
+            expect (pdfImages.getSize() > 5000);
+            const auto rawImages = std::string (static_cast<const char*> (pdfImages.getData()), pdfImages.getSize());
+            expect (rawImages.find ("/Filter /DCTDecode") != std::string::npos);
+        }
+
+        // All 3 processors destroyed -> registry must be back to 0
+        expectEquals (static_cast<int> (tracknotes::InstanceRegistry::getInstance().getInstanceCount()), 0);
+
+        photo1.deleteFile();
+        photo2.deleteFile();
+        photo3.deleteFile();
     }
 
     void testAudioPassThroughAndLayouts()

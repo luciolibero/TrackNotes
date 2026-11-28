@@ -12,6 +12,7 @@
 class TrackNotesAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                              public juce::FileDragAndDropTarget,
                                              private TrackNotesAudioProcessor::Listener,
+                                             private tracknotes::InstanceRegistry::Listener,
                                              private juce::Timer
 {
 public:
@@ -32,6 +33,7 @@ public:
 
 private:
     void documentChangedFromHost() override;
+    void instanceCountChanged (size_t totalInstances) override;
     void timerCallback() override;
 
     void syncFromProcessor();
@@ -40,7 +42,8 @@ private:
 
     void openAddImageChooser();
     void handleDroppedOrSelectedFiles (const juce::Array<juce::File>& files);
-    void openExportChooser();
+    void openExportCardChooser();
+    void openExportPdfChooser (bool wholeSession, tracknotes::PdfContentMode mode);
     void openImportChooser (bool mergeWithExisting);
     void openSaveImageCopyChooser (const tracknotes::NoteImage& image);
     void recompressExistingImages();

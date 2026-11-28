@@ -147,6 +147,7 @@ jobs:
 
           ### Funzionalità incluse
           - **Formati compilati**: **VST3**, **AU** (macOS), **AAX** (macOS & Windows per Pro Tools) e **Standalone**.
+          - **Esportazione PDF di tutta la sessione DAW**: rileva automaticamente tutte le istanze caricate nella DAW (con nome e colore traccia) ed esporta un **PDF A4 multipagina traccia per traccia** (*Note + Immagini*, *Solo Note* o *Solo Immagini*).
           - **Persistenza nativa nel file della DAW** (`getStateInformation` / `setStateInformation`, formato binario compatto `TNOT`).
           - **Compressione e ridimensionamento automatico** delle foto (preset *Compatto*, *Bilanciato*, *Alta* + pulsante **Ricomp.** + indicatore spazio DAW).
           - **Orientamento EXIF automatico** per le foto da smartphone + **Lightbox** con zoom fino a 500%, pan, **rotazione 90°**, didascalie e **Salva JPG**.

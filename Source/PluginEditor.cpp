@@ -27,8 +27,13 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
         showStatusMessage ("Preset compressione impostato: " + tracknotes::CompressionSettings::getPresetDisplayName (preset));
     };
 
+    settingsBar.getSessionInstanceCount = [this] { return processorRef.getActiveSessionInstanceCount(); };
     settingsBar.onRecompressClicked = [this] { recompressExistingImages(); };
-    settingsBar.onExportClicked = [this] { openExportChooser(); };
+    settingsBar.onExportCardClicked = [this] { openExportCardChooser(); };
+    settingsBar.onExportPdfChosen = [this] (bool wholeSession, tracknotes::PdfContentMode mode)
+    {
+        openExportPdfChooser (wholeSession, mode);
+    };
     settingsBar.onImportChosen = [this] (bool merge) { openImportChooser (merge); };
     settingsBar.onHelpClicked = [this] { showHelpOverlay(); };
     addAndMakeVisible (settingsBar);
@@ -157,6 +162,7 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     addChildComponent (helpOverlay);
 
     processorRef.addDocumentListener (this);
+    tracknotes::InstanceRegistry::getInstance().addListener (this);
     syncFromProcessor();
 
     setResizable (true, true);
@@ -170,6 +176,7 @@ TrackNotesAudioProcessorEditor::~TrackNotesAudioProcessorEditor()
     if (pendingHostNotify)
         processorRef.notifyHostStateChanged();
 
+    tracknotes::InstanceRegistry::getInstance().removeListener (this);
     processorRef.removeDocumentListener (this);
     setLookAndFeel (nullptr);
 }
@@ -228,7 +235,7 @@ void TrackNotesAudioProcessorEditor::resized()
     footer.removeFromRight (14); // clearance for resizable corner handle
     brandLabel.setBounds (footer.removeFromLeft (168));
     footer.removeFromLeft (8);
-    footprintLabel.setBounds (footer.removeFromRight (240));
+    footprintLabel.setBounds (footer.removeFromRight (320));
     statusMessageLabel.setBounds (footer);
 
     auto body = area.reduced (12, 10);
@@ -308,6 +315,11 @@ void TrackNotesAudioProcessorEditor::documentChangedFromHost()
     showStatusMessage ("Scheda caricata dal progetto DAW.");
 }
 
+void TrackNotesAudioProcessorEditor::instanceCountChanged (size_t)
+{
+    updateStatusBar();
+}
+
 void TrackNotesAudioProcessorEditor::timerCallback()
 {
     stopTimer();
@@ -324,6 +336,12 @@ void TrackNotesAudioProcessorEditor::syncFromProcessor()
     const auto doc = processorRef.getDocumentCopy();
 
     settingsBar.setTitleText (doc.title, false);
+    const auto dawName = processorRef.getDawTrackName().trim();
+    if (dawName.isNotEmpty())
+        settingsBar.setTitlePlaceholder ("Traccia DAW: " + dawName + " (inserisci titolo opzionale)...");
+    else
+        settingsBar.setTitlePlaceholder ("Titolo traccia o setup (es. Voce Lead - U87 -> 1073 -> 1176)...");
+
     settingsBar.setCompressionPreset (doc.compressionPreset, false);
     settingsBar.setRecompressEnabled (! doc.images.empty());
 
@@ -339,10 +357,14 @@ void TrackNotesAudioProcessorEditor::updateStatusBar()
     const auto doc = processorRef.getDocumentCopy();
     const size_t imgCount = doc.images.size();
     const size_t estimatedBytes = doc.getEstimatedStateBytes();
+    const size_t sessionCount = std::max<size_t> (1, processorRef.getActiveSessionInstanceCount());
+    const auto sep = juce::String::fromUTF8 ("  \xc2\xb7  ");
 
     juce::String summary;
-    summary << "Stato DAW: " << tracknotes::ImageCompressor::formatByteSize (estimatedBytes)
-            << juce::String::fromUTF8 ("  \xc2\xb7  ") << static_cast<int> (imgCount) << (imgCount == 1 ? " immagine" : " immagini");
+    summary << "Sessione: " << static_cast<int> (sessionCount)
+            << (sessionCount == 1 ? " traccia" : " tracce")
+            << sep << "DAW: " << tracknotes::ImageCompressor::formatByteSize (estimatedBytes)
+            << sep << static_cast<int> (imgCount) << (imgCount == 1 ? " foto" : " foto");
     footprintLabel.setText (summary, juce::dontSendNotification);
 }
 
@@ -439,7 +461,7 @@ void TrackNotesAudioProcessorEditor::handleDroppedOrSelectedFiles (const juce::A
     }
 }
 
-void TrackNotesAudioProcessorEditor::openExportChooser()
+void TrackNotesAudioProcessorEditor::openExportCardChooser()
 {
     auto doc = processorRef.getDocumentCopy();
     juce::String defaultName = doc.title.trim().isNotEmpty()
@@ -477,6 +499,76 @@ void TrackNotesAudioProcessorEditor::openExportChooser()
             safeThis->showStatusMessage ("Scheda esportata in " + target.getFileName());
         else
             safeThis->showStatusMessage ("Errore durante l'esportazione della scheda.", true);
+    });
+}
+
+void TrackNotesAudioProcessorEditor::openExportPdfChooser (bool wholeSession, tracknotes::PdfContentMode mode)
+{
+    const auto dateTag = juce::Time::getCurrentTime().formatted ("%Y%m%d_%H%M");
+    juce::String defaultName;
+
+    if (wholeSession)
+    {
+        defaultName = "TrackNotes_Sessione_" + dateTag + ".pdf";
+    }
+    else
+    {
+        const auto snap = processorRef.captureTrackSnapshot();
+        defaultName = juce::File::createLegalFileName (snap.getDisplayHeading()) + ".pdf";
+    }
+
+    auto initialFile = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                           .getChildFile (defaultName);
+
+    activeChooser = std::make_unique<juce::FileChooser> (
+        wholeSession ? "Esporta PDF di tutta la sessione DAW" : "Esporta PDF della traccia corrente",
+        initialFile,
+        "*.pdf");
+
+    const auto chooserFlags = juce::FileBrowserComponent::saveMode
+                     | juce::FileBrowserComponent::canSelectFiles
+                     | juce::FileBrowserComponent::warnAboutOverwriting;
+
+    juce::Component::SafePointer<TrackNotesAudioProcessorEditor> safeThis (this);
+    activeChooser->launchAsync (chooserFlags, [safeThis, wholeSession, mode] (const juce::FileChooser& chooser)
+    {
+        if (safeThis == nullptr)
+            return;
+
+        auto target = chooser.getResult();
+        if (target == juce::File())
+            return;
+
+        if (! target.hasFileExtension (".pdf"))
+            target = target.withFileExtension (".pdf");
+
+        std::vector<tracknotes::TrackSnapshot> tracks;
+        if (wholeSession)
+            tracks = safeThis->processorRef.captureAllSessionSnapshots();
+        else
+            tracks.push_back (safeThis->processorRef.captureTrackSnapshot());
+
+        tracknotes::PdfExportOptions opts;
+        opts.contentMode = mode;
+        opts.sessionTitle = wholeSession
+                                ? "TRACKNOTES - SESSION RECALL SHEET"
+                                : ("TRACKNOTES - " + tracks.front().getDisplayHeading());
+
+        juce::String error;
+        if (tracknotes::SessionPdfExporter::exportToPdf (target, tracks, opts, &error))
+        {
+            const auto fileBytes = static_cast<size_t> (std::max<juce::int64> (0, target.getSize()));
+            juce::String msg;
+            msg << "PDF esportato (" << static_cast<int> (tracks.size())
+                << (tracks.size() == 1 ? " traccia, " : " tracce, ")
+                << tracknotes::ImageCompressor::formatByteSize (fileBytes)
+                << "): " << target.getFileName();
+            safeThis->showStatusMessage (msg, false);
+        }
+        else
+        {
+            safeThis->showStatusMessage (error.isNotEmpty() ? error : "Errore durante l'esportazione PDF.", true);
+        }
     });
 }
 

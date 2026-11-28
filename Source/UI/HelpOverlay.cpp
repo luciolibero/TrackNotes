@@ -30,8 +30,8 @@ namespace
             "Clicca una miniatura per aprirla a schermo intero: usa la rotella del mouse o il doppio clic per lo zoom, trascina per spostarti, modifica la didascalia, usa 'Ruota' (90\xc2\xb0) o 'Salva JPG' per esportare una copia."
         },
         {
-            "4. Esporta / Importa tra progetti (.tracknotes)",
-            "Con 'Esporta' salvi l'intera scheda (note + foto) in un file .tracknotes. Con 'Importa' puoi sostituire la scheda corrente oppure unirla a quella gi\xc3\xa0 presente, anche tra DAW diverse."
+            "4. Esporta PDF di tutta la sessione e schede (.tracknotes)",
+            "Dal menu 'Esporta' puoi creare un PDF traccia per traccia con tutte le istanze caricate nella DAW (Note + Immagini, Solo Note o Solo Immagini) oppure esportare/importare singole schede .tracknotes tra progetti diversi."
         }
     };
 } // namespace
@@ -133,7 +133,7 @@ void HelpOverlay::paint (juce::Graphics& g)
 
     g.setColour (theme::textSecondary);
     g.setFont (juce::Font (juce::FontOptions (11.5f)));
-    g.drawText (juce::String::fromUTF8 ("di Lucio Ardito  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.1.0"),
+    g.drawText (juce::String::fromUTF8 ("di Lucio Ardito  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.2.0"),
                 titleArea,
                 juce::Justification::centredLeft, false);
 

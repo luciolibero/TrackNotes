@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TrackNotes VERSION 1.1.0 LANGUAGES C CXX)
+project(TrackNotes VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,9 +54,13 @@ message(STATUS "TrackNotes: Building formats: ${TRACKNOTES_FORMATS}")
 set(TRACKNOTES_SOURCES
     Source/Model/ImageCompressor.h
     Source/Model/ImageCompressor.cpp
+    Source/Model/InstanceRegistry.h
+    Source/Model/InstanceRegistry.cpp
     Source/Model/NoteImage.h
     Source/Model/NoteDocument.h
     Source/Model/NoteDocument.cpp
+    Source/Model/SessionPdfExporter.h
+    Source/Model/SessionPdfExporter.cpp
     Source/PluginProcessor.h
     Source/PluginProcessor.cpp
     Source/PluginEditor.h

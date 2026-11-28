@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Model/ImageCompressor.h"
+#include "../Model/SessionPdfExporter.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -18,19 +19,23 @@ public:
     void resized() override;
 
     void setTitleText (const juce::String& title, bool sendNotification = false);
+    void setTitlePlaceholder (const juce::String& placeholder);
     juce::String getTitleText() const;
 
     void setCompressionPreset (CompressionPreset preset, bool sendNotification = false);
     void setRecompressEnabled (bool hasImages);
 
+    std::function<size_t ()> getSessionInstanceCount;
     std::function<void (const juce::String&)> onTitleChanged;
     std::function<void (CompressionPreset)> onPresetChanged;
     std::function<void ()> onRecompressClicked;
-    std::function<void ()> onExportClicked;
+    std::function<void ()> onExportCardClicked;
+    std::function<void (bool wholeSession, PdfContentMode mode)> onExportPdfChosen;
     std::function<void (bool mergeWithExisting)> onImportChosen;
     std::function<void ()> onHelpClicked;
 
 private:
+    void showExportMenu();
     void showImportMenu();
 
     juce::TextEditor titleEditor;

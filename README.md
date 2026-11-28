@@ -21,6 +21,10 @@ Tutte le informazioni — titolo, testo e immagini compresse — vengono seriali
 - **Galleria e Lightbox con Zoom**:
   - Drag & drop diretto sul plugin (immagini PNG/JPG/GIF/BMP/TIFF o schede `.tracknotes`) oppure selettore file asincrono, con **correzione automatica dell'orientamento EXIF** per le foto da smartphone.
   - Anteprima a schermo intero con zoom fino a 500% (rotella mouse / doppio clic), pan tramite trascinamento, **rotazione 90° (`Ruota`)**, didascalie editabili, riordinamento, eliminazione e **Salva JPG** per estrarre una singola immagine su disco.
+- **Esportazione PDF di tutta la sessione DAW (traccia per traccia)**:
+  - Rileva automaticamente tutte le istanze di **TrackNotes** caricate nella sessione della DAW (con nome e colore traccia forniti dalla DAW) e mostra il contatore in tempo reale nella barra inferiore.
+  - Dal menu **Esporta** genera un **PDF A4 multipagina** pronto per stampa o archivio con scelta tra **Note + Immagini**, **Solo Note** o **Solo Immagini** (per tutta la sessione oppure per la singola traccia).
+  - *(Nota: rileva tutte le istanze caricate nello stesso processo host della DAW — comportamento standard su Pro Tools, Logic Pro, Cubase, Ableton Live, Studio One, FL Studio e Reaper predefinito.)*
 - **Esportazione e importazione tra progetti (`.tracknotes`)**:
   - Esporta una scheda completa (note + immagini) in un singolo file `.tracknotes`.
   - Importa in un'altra traccia o in un'altra DAW scegliendo se **sostituire** la scheda corrente oppure **unire** note e immagini.

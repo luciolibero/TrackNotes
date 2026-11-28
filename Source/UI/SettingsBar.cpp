@@ -42,12 +42,8 @@ SettingsBar::SettingsBar()
     };
     addAndMakeVisible (recompressButton);
 
-    exportButton.setTooltip ("Esporta note e immagini in un file .tracknotes riutilizzabile in altri progetti");
-    exportButton.onClick = [this]
-    {
-        if (onExportClicked)
-            onExportClicked();
-    };
+    exportButton.setTooltip ("Esporta questa scheda (.tracknotes) oppure genera un PDF di tutta la sessione DAW");
+    exportButton.onClick = [this] { showExportMenu(); };
     addAndMakeVisible (exportButton);
 
     importButton.setTooltip ("Importa una scheda .tracknotes da un altro progetto");
@@ -112,6 +108,12 @@ void SettingsBar::setTitleText (const juce::String& title, bool sendNotification
         titleEditor.setText (title, sendNotification);
 }
 
+void SettingsBar::setTitlePlaceholder (const juce::String& placeholder)
+{
+    titleEditor.setTextToShowWhenEmpty (placeholder, theme::textMuted);
+    titleEditor.repaint();
+}
+
 juce::String SettingsBar::getTitleText() const
 {
     return titleEditor.getText();
@@ -128,6 +130,42 @@ void SettingsBar::setCompressionPreset (CompressionPreset preset, bool sendNotif
 void SettingsBar::setRecompressEnabled (bool hasImages)
 {
     recompressButton.setEnabled (hasImages);
+}
+
+void SettingsBar::showExportMenu()
+{
+    const size_t count = getSessionInstanceCount ? std::max<size_t> (1, getSessionInstanceCount()) : 1;
+    const juce::String countLabel = " (" + juce::String (static_cast<int> (count))
+                                    + (count == 1 ? " traccia)" : " tracce)");
+
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("PDF Sessione DAW" + countLabel);
+    menu.addItem (10, "Esporta PDF Sessione - Note + Immagini...");
+    menu.addItem (11, "Esporta PDF Sessione - Solo Note...");
+    menu.addItem (12, "Esporta PDF Sessione - Solo Immagini...");
+    menu.addSeparator();
+    menu.addSectionHeader ("Solo questa traccia");
+    menu.addItem (20, "Esporta PDF traccia corrente (Note + Immagini)...");
+    menu.addItem (1,  "Esporta scheda riutilizzabile (.tracknotes)...");
+
+    juce::Component::SafePointer<SettingsBar> safeThis (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&exportButton),
+                        [safeThis] (int result)
+                        {
+                            if (safeThis == nullptr)
+                                return;
+
+                            if (result == 1 && safeThis->onExportCardClicked)
+                                safeThis->onExportCardClicked();
+                            else if (result == 10 && safeThis->onExportPdfChosen)
+                                safeThis->onExportPdfChosen (true, PdfContentMode::NotesAndImages);
+                            else if (result == 11 && safeThis->onExportPdfChosen)
+                                safeThis->onExportPdfChosen (true, PdfContentMode::NotesOnly);
+                            else if (result == 12 && safeThis->onExportPdfChosen)
+                                safeThis->onExportPdfChosen (true, PdfContentMode::ImagesOnly);
+                            else if (result == 20 && safeThis->onExportPdfChosen)
+                                safeThis->onExportPdfChosen (false, PdfContentMode::NotesAndImages);
+                        });
 }
 
 void SettingsBar::showImportMenu()

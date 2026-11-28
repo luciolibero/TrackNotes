@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Model/InstanceRegistry.h"
 #include "Model/NoteDocument.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -53,10 +54,15 @@ public:
     //==============================================================================
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
+    void updateTrackProperties (const TrackProperties& properties) override;
 
     //==============================================================================
     // Thread-safe document API for UI and tests
     tracknotes::NoteDocument getDocumentCopy() const;
+    tracknotes::TrackSnapshot captureTrackSnapshot() const;
+    std::vector<tracknotes::TrackSnapshot> captureAllSessionSnapshots() const;
+    size_t getActiveSessionInstanceCount() const;
+    juce::String getDawTrackName() const;
 
     void setTitle (const juce::String& newTitle, bool notifyHost = true);
     void setNotes (const juce::String& newNotes, bool notifyHost = true);
@@ -84,6 +90,10 @@ private:
 
     mutable juce::CriticalSection stateLock;
     tracknotes::NoteDocument document;
+    int instanceNumber = 0;
+    juce::String dawTrackName;
+    juce::Colour dawTrackColour;
+    bool hasDawTrackColour = false;
     juce::ListenerList<Listener> listeners;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TrackNotesAudioProcessor)
