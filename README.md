@@ -4,6 +4,9 @@ Plugin audio multipiattaforma (**VST3**, **AU** su macOS, **AAX** per Pro Tools 
 
 Tutte le informazioni — titolo, testo e immagini compresse — vengono serializzate **direttamente nello stato binario del plugin salvato nel file di progetto della DAW** (`.als`, `.logicx`, `.ptx`, `.cpr`, `.rpp`, `.song`, ecc.), così da poter essere richiamate in qualsiasi momento in futuro senza dipendere da cartelle o file esterni.
 
+> **Download pronti all'uso (macOS VST3+AU, Windows VST3, Linux VST3):** scarica i pacchetti dalla pagina [**Releases**](https://github.com/luciolibero/TrackNotes/releases/latest) (nessun login GitHub richiesto).  
+> **Supporta il progetto su Ko-fi:** [ko-fi.com/lucio54341](https://ko-fi.com/lucio54341)
+
 ---
 
 ## Funzionalità principali
@@ -158,3 +161,11 @@ TrackNotes/
 └── Tests/
     └── TrackNotesTests.cpp              # Test automatici su compressione, stato DAW e audio
 ```
+
+---
+
+## Licenza
+
+Distribuito con licenza **GNU General Public License v3.0 (GPLv3)** — vedi [`LICENSE`](LICENSE).  
+Copyright © Lucio Ardito · [Ko-fi](https://ko-fi.com/lucio54341)
+
