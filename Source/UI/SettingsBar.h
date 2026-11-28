@@ -28,6 +28,7 @@ public:
     std::function<void ()> onRecompressClicked;
     std::function<void ()> onExportClicked;
     std::function<void (bool mergeWithExisting)> onImportChosen;
+    std::function<void ()> onHelpClicked;
 
 private:
     void showImportMenu();
@@ -37,6 +38,7 @@ private:
     juce::TextButton recompressButton { "Ricomp." };
     juce::TextButton exportButton { "Esporta" };
     juce::TextButton importButton { "Importa" };
+    juce::TextButton helpButton { "?" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsBar)
 };

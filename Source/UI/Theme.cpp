@@ -54,7 +54,7 @@ void TrackNotesLookAndFeel::drawButtonBackground (juce::Graphics& g,
     g.setColour (base);
     g.fillRoundedRectangle (bounds, radius);
 
-    const bool isAccent = (backgroundColour == accent || backgroundColour == danger);
+    const bool isAccent = (backgroundColour.getSaturation() > 0.45f);
     g.setColour (isAccent ? base.brighter (0.15f) : borderLight.withAlpha (0.7f));
     g.drawRoundedRectangle (bounds, radius, 1.0f);
 }

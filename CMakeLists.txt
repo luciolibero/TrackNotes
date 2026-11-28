@@ -58,6 +58,8 @@ set(TRACKNOTES_SOURCES
     Source/PluginEditor.cpp
     Source/UI/Theme.h
     Source/UI/Theme.cpp
+    Source/UI/HelpOverlay.h
+    Source/UI/HelpOverlay.cpp
     Source/UI/SettingsBar.h
     Source/UI/SettingsBar.cpp
     Source/UI/ImageLightbox.h

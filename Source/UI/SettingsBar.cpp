@@ -53,6 +53,14 @@ SettingsBar::SettingsBar()
     importButton.setTooltip ("Importa una scheda .tracknotes da un altro progetto");
     importButton.onClick = [this] { showImportMenu(); };
     addAndMakeVisible (importButton);
+
+    helpButton.setTooltip ("Guida rapida all'utilizzo e supporto Ko-fi");
+    helpButton.onClick = [this]
+    {
+        if (onHelpClicked)
+            onHelpClicked();
+    };
+    addAndMakeVisible (helpButton);
 }
 
 void SettingsBar::paint (juce::Graphics& g)
@@ -79,20 +87,23 @@ void SettingsBar::resized()
 
     const int gap = 8;
 
-    auto importArea = area.removeFromRight (72);
+    auto helpArea = area.removeFromRight (32);
     area.removeFromRight (gap);
-    auto exportArea = area.removeFromRight (72);
-    area.removeFromRight (gap + 4);
-    auto recompArea = area.removeFromRight (68);
+    auto importArea = area.removeFromRight (70);
     area.removeFromRight (gap);
-    auto presetArea = area.removeFromRight (148);
-    area.removeFromRight (gap + 4);
+    auto exportArea = area.removeFromRight (70);
+    area.removeFromRight (gap + 2);
+    auto recompArea = area.removeFromRight (66);
+    area.removeFromRight (gap);
+    auto presetArea = area.removeFromRight (146);
+    area.removeFromRight (gap + 2);
 
     titleEditor.setBounds (area);
     presetSelector.setBounds (presetArea);
     recompressButton.setBounds (recompArea);
     exportButton.setBounds (exportArea);
     importButton.setBounds (importArea);
+    helpButton.setBounds (helpArea);
 }
 
 void SettingsBar::setTitleText (const juce::String& title, bool sendNotification)

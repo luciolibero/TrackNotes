@@ -1,5 +1,6 @@
 #include "Model/ImageCompressor.h"
 #include "Model/NoteDocument.h"
+#include "PluginEditor.h"
 #include "PluginProcessor.h"
 
 #include <juce_core/juce_core.h>
@@ -369,6 +370,24 @@ private:
                 juce::FileOutputStream out (outFile);
                 juce::PNGImageFormat png;
                 expect (png.writeImageToStream (snapshot, out));
+            }
+
+            // Verify Help overlay with Ko-fi link renders cleanly
+            if (auto* tnEditor = dynamic_cast<TrackNotesAudioProcessorEditor*> (editor.get()))
+            {
+                tnEditor->showHelpOverlay();
+                auto helpSnap = editor->createComponentSnapshot (editor->getLocalBounds());
+                expect (helpSnap.isValid());
+
+                const auto helpSnapPath = juce::SystemStats::getEnvironmentVariable ("TRACKNOTES_HELP_SNAPSHOT_PATH", {});
+                if (helpSnapPath.isNotEmpty())
+                {
+                    juce::File outFile (helpSnapPath);
+                    outFile.deleteFile();
+                    juce::FileOutputStream out (outFile);
+                    juce::PNGImageFormat png;
+                    expect (png.writeImageToStream (helpSnap, out));
+                }
             }
 
             // Also verify compact stacked layout

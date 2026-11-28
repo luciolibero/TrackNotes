@@ -30,6 +30,7 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     settingsBar.onRecompressClicked = [this] { recompressExistingImages(); };
     settingsBar.onExportClicked = [this] { openExportChooser(); };
     settingsBar.onImportChosen = [this] (bool merge) { openImportChooser (merge); };
+    settingsBar.onHelpClicked = [this] { showHelpOverlay(); };
     addAndMakeVisible (settingsBar);
 
     // Notes Panel
@@ -153,6 +154,7 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
         syncFromProcessor();
     };
     addChildComponent (lightbox);
+    addChildComponent (helpOverlay);
 
     processorRef.addDocumentListener (this);
     syncFromProcessor();
@@ -255,6 +257,12 @@ void TrackNotesAudioProcessorEditor::resized()
     notesEditor.setBounds (notesInner);
 
     lightbox.setBounds (getLocalBounds());
+    helpOverlay.setBounds (getLocalBounds());
+}
+
+void TrackNotesAudioProcessorEditor::showHelpOverlay()
+{
+    helpOverlay.open();
 }
 
 bool TrackNotesAudioProcessorEditor::isInterestedInFileDrag (const juce::StringArray& files)

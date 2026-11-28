@@ -21,6 +21,8 @@ Tutte le informazioni — titolo, testo e immagini compresse — vengono seriali
 - **Esportazione e importazione tra progetti (`.tracknotes`)**:
   - Esporta una scheda completa (note + immagini) in un singolo file `.tracknotes`.
   - Importa in un'altra traccia o in un'altra DAW scegliendo se **sostituire** la scheda corrente oppure **unire** note e immagini.
+- **Guida rapida integrata (`?`) e supporto Ko-fi**:
+  - Pulsante **`?`** nella barra superiore con guida sintetica all'utilizzo e link diretto a [Ko-fi (`ko-fi.com/lucio54341`)](https://ko-fi.com/lucio54341).
 
 ---
 

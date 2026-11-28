@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "UI/HelpOverlay.h"
 #include "UI/ImageGalleryComponent.h"
 #include "UI/ImageLightbox.h"
 #include "UI/SettingsBar.h"
@@ -20,6 +21,8 @@ public:
     void paint (juce::Graphics& g) override;
     void paintOverChildren (juce::Graphics& g) override;
     void resized() override;
+
+    void showHelpOverlay();
 
     // FileDragAndDropTarget
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
@@ -57,6 +60,7 @@ private:
 
     tracknotes::ImageGalleryComponent gallery;
     tracknotes::ImageLightbox lightbox;
+    tracknotes::HelpOverlay helpOverlay;
 
     juce::Label brandLabel;
     juce::Label statusMessageLabel;
