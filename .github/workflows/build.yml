@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-macos:
-    name: macOS (VST3 + AU Universal)
+    name: macOS (VST3 + AU + AAX Universal)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -28,7 +28,7 @@ jobs:
             -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
 
-      - name: Build VST3, AU, Standalone & Tests
+      - name: Build VST3, AU, AAX, Standalone & Tests
         run: cmake --build build --parallel "$(sysctl -n hw.ncpu)"
 
       - name: Run Unit Tests
@@ -36,24 +36,25 @@ jobs:
 
       - name: Package macOS Distribution ZIP
         run: |
-          mkdir -p macos-dist/VST3 macos-dist/AU macos-dist/Standalone
+          mkdir -p macos-dist/VST3 macos-dist/AU macos-dist/AAX macos-dist/Standalone
           cp -R build/TrackNotes_artefacts/Release/VST3/TrackNotes.vst3 macos-dist/VST3/
           cp -R build/TrackNotes_artefacts/Release/AU/TrackNotes.component macos-dist/AU/
+          cp -R build/TrackNotes_artefacts/Release/AAX/TrackNotes.aaxplugin macos-dist/AAX/
           cp -R build/TrackNotes_artefacts/Release/Standalone/TrackNotes.app macos-dist/Standalone/
           cp Packaging/macOS/Installa-TrackNotes.command macos-dist/
           cp Packaging/macOS/LEGGIMI-macOS.txt macos-dist/
           chmod +x macos-dist/Installa-TrackNotes.command
-          (cd macos-dist && zip -r -y ../TrackNotes-macOS-VST3-AU.zip .)
+          (cd macos-dist && zip -r -y ../TrackNotes-macOS-VST3-AU-AAX.zip .)
 
       - name: Upload macOS Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: TrackNotes-macOS-VST3-AU
-          path: TrackNotes-macOS-VST3-AU.zip
+          name: TrackNotes-macOS-VST3-AU-AAX
+          path: TrackNotes-macOS-VST3-AU-AAX.zip
           compression-level: 0
 
   build-windows:
-    name: Windows (VST3 x64)
+    name: Windows (VST3 + AAX x64)
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
@@ -61,7 +62,7 @@ jobs:
       - name: Configure CMake
         run: cmake -B build -A x64
 
-      - name: Build VST3, Standalone & Tests
+      - name: Build VST3, AAX, Standalone & Tests
         run: cmake --build build --config Release --parallel
 
       - name: Run Unit Tests
@@ -70,16 +71,17 @@ jobs:
       - name: Package Windows Distribution ZIP
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path windows-dist/VST3, windows-dist/Standalone | Out-Null
+          New-Item -ItemType Directory -Force -Path windows-dist/VST3, windows-dist/AAX, windows-dist/Standalone | Out-Null
           Copy-Item -Recurse -Force build/TrackNotes_artefacts/Release/VST3/TrackNotes.vst3 windows-dist/VST3/
+          Copy-Item -Recurse -Force build/TrackNotes_artefacts/Release/AAX/TrackNotes.aaxplugin windows-dist/AAX/
           Copy-Item -Force build/TrackNotes_artefacts/Release/Standalone/TrackNotes.exe windows-dist/Standalone/
-          Compress-Archive -Path windows-dist/* -DestinationPath TrackNotes-Windows-VST3.zip -Force
+          Compress-Archive -Path windows-dist/* -DestinationPath TrackNotes-Windows-VST3-AAX.zip -Force
 
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: TrackNotes-Windows-VST3
-          path: TrackNotes-Windows-VST3.zip
+          name: TrackNotes-Windows-VST3-AAX
+          path: TrackNotes-Windows-VST3-AAX.zip
           compression-level: 0
 
   build-linux:
@@ -139,11 +141,12 @@ jobs:
         run: |
           ls -lh release-assets
           cat << 'EOF' > release_notes.md
-          ## TrackNotes — by Lucio Ardito (VST3 / AU / Standalone)
+          ## TrackNotes — by Lucio Ardito (VST3 / AU / AAX / Standalone)
 
           Plugin audio multipiattaforma per annotare note testuali e foto dei settaggi direttamente sulle tracce della tua DAW, con salvataggio nativo nel file di sessione della DAW e pass-through audio a latenza zero.
 
           ### Funzionalità incluse
+          - **Formati compilati**: **VST3**, **AU** (macOS), **AAX** (macOS & Windows per Pro Tools) e **Standalone**.
           - **Persistenza nativa nel file della DAW** (`getStateInformation` / `setStateInformation`, formato binario compatto `TNOT`).
           - **Compressione e ridimensionamento automatico** delle foto (preset *Compatto*, *Bilanciato*, *Alta* + pulsante **Ricomp.** + indicatore spazio DAW).
           - **Orientamento EXIF automatico** per le foto da smartphone + **Lightbox** con zoom fino a 500%, pan, **rotazione 90°**, didascalie e **Salva JPG**.
@@ -151,14 +154,16 @@ jobs:
           - **Guida rapida integrata (`?`)** e supporto **Ko-fi**.
 
           ### Installazione rapida
-          - **macOS (`TrackNotes-macOS-VST3-AU.zip` — Universal Apple Silicon & Intel)**:
+          - **macOS (`TrackNotes-macOS-VST3-AU-AAX.zip` — Universal Apple Silicon & Intel)**:
             1. Estrai lo ZIP e fai **Tasto destro → Apri** su `Installa-TrackNotes.command` *(se macOS mostra l'avviso la prima volta: Impostazioni di Sistema → Privacy e sicurezza → Apri comunque)*.
-            2. Riavvia la DAW: troverai **Lucio Ardito → TrackNotes** in VST3, AU e app Standalone.
-          - **Windows (`TrackNotes-Windows-VST3.zip` — x64)**:
+            2. Lo script installa automaticamente **VST3**, **AU** e **Standalone** e chiede se installare anche **AAX** in `/Library/Application Support/Avid/Audio/Plug-Ins/`.
+          - **Windows (`TrackNotes-Windows-VST3-AAX.zip` — x64)**:
             1. Estrai lo ZIP e copia `VST3\TrackNotes.vst3` in `C:\Program Files\Common Files\VST3\`.
+            2. Per Pro Tools, copia `AAX\TrackNotes.aaxplugin` in `C:\Program Files\Common Files\Avid\Audio\Plug-Ins\`.
           - **Linux (`TrackNotes-Linux-VST3.zip` — x64)**:
             1. Estrai lo ZIP e copia `VST3/TrackNotes.vst3` in `~/.vst3/`.
-          - **Pro Tools (AAX)**: compila dai sorgenti passando `-DAAX_SDK_PATH=/percorso/al/AAX_SDK` (vedi `README.md`).
+
+          > **Nota Pro Tools (AAX):** il bundle `TrackNotes.aaxplugin` funziona direttamente su **Pro Tools Developer Build**. Per il caricamento su **Pro Tools Retail**, Avid richiede la firma del bundle `.aaxplugin` tramite **PACE Eden / iLok WrapTool** (`wraptool sign`).
 
           ---
           Licenza: **GNU GPLv3** · Supporta il progetto su Ko-fi: https://ko-fi.com/lucio54341
@@ -168,6 +173,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "TrackNotes $GITHUB_REF_NAME — by Lucio Ardito" \
             --notes-file release_notes.md \
-            "release-assets/TrackNotes-macOS-VST3-AU.zip#TrackNotes-macOS-VST3-AU.zip (macOS Universal VST3 + AU + Installer)" \
-            "release-assets/TrackNotes-Windows-VST3.zip#TrackNotes-Windows-VST3.zip (Windows x64 VST3 + Standalone)" \
+            "release-assets/TrackNotes-macOS-VST3-AU-AAX.zip#TrackNotes-macOS-VST3-AU-AAX.zip (macOS Universal VST3 + AU + AAX + Installer)" \
+            "release-assets/TrackNotes-Windows-VST3-AAX.zip#TrackNotes-Windows-VST3-AAX.zip (Windows x64 VST3 + AAX + Standalone)" \
             "release-assets/TrackNotes-Linux-VST3.zip#TrackNotes-Linux-VST3.zip (Linux x64 VST3 + Standalone)"

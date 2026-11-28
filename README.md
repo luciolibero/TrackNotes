@@ -4,7 +4,7 @@ Plugin audio multipiattaforma (**VST3**, **AU** su macOS, **AAX** per Pro Tools 
 
 Tutte le informazioni — titolo, testo e immagini compresse — vengono serializzate **direttamente nello stato binario del plugin salvato nel file di progetto della DAW** (`.als`, `.logicx`, `.ptx`, `.cpr`, `.rpp`, `.song`, ecc.), così da poter essere richiamate in qualsiasi momento in futuro senza dipendere da cartelle o file esterni.
 
-> **Download pronti all'uso (macOS VST3+AU, Windows VST3, Linux VST3):** scarica i pacchetti dalla pagina [**Releases**](https://github.com/luciolibero/TrackNotes/releases/latest) (nessun login GitHub richiesto).  
+> **Download pronti all'uso (macOS VST3+AU+AAX, Windows VST3+AAX, Linux VST3):** scarica i pacchetti dalla pagina [**Releases**](https://github.com/luciolibero/TrackNotes/releases/latest) (nessun login GitHub richiesto).  
 > **Supporta il progetto su Ko-fi:** [ko-fi.com/lucio54341](https://ko-fi.com/lucio54341)
 
 ---
@@ -99,31 +99,16 @@ Plugin generato in:
 
 ---
 
-### Abilitare il formato AAX (Pro Tools)
+### Formato AAX (Pro Tools — macOS e Windows)
 
-Il formato **AAX** richiede l'SDK ufficiale **Avid AAX SDK** (gratuito previa registrazione al portale sviluppatori Avid, non redistribuibile pubblicamente nei repository):
+Grazie a **JUCE 8** (che include l'SDK Avid AAX con licenza GPLv3), il formato **AAX (`TrackNotes.aaxplugin`) viene compilato automaticamente** sia su macOS che su Windows senza dover scaricare separatamente l'SDK!
 
-1. Registrati al portale [Avid Developer](https://developer.avid.com/) e scarica l'**AAX SDK**.
-2. Passa il percorso dell'SDK a CMake tramite `-DAAX_SDK_PATH`:
+- Se desideri usare una tua copia personalizzata/commerciale dell'Avid AAX SDK, puoi comunque passarla con `-DAAX_SDK_PATH="/percorso/al/AAX_SDK"`.
+- Per disabilitare la compilazione AAX localmente, passa `-DTRACKNOTES_BUILD_AAX=OFF`.
 
-```bash
-# Esempio macOS (genera VST3 + AU + AAX)
-cmake -B build -G Xcode \
-  -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
-  -DAAX_SDK_PATH="/percorso/al/AAX_SDK"
-
-cmake --build build --config Release
-```
-
-```powershell
-# Esempio Windows (genera VST3 + AAX)
-cmake -B build -A x64 -DAAX_SDK_PATH="C:\SDKs\AAX_SDK"
-cmake --build build --config Release
-```
-
-3. **Firma digitale per Pro Tools Retail**:
-   - **Pro Tools Developer Build** carica direttamente il bundle `TrackNotes.aaxplugin` non firmato per test e sviluppo.
-   - **Pro Tools Retail** richiede la firma del bundle `.aaxplugin` tramite **PACE Eden / iLok WrapTool** (`wraptool sign ...`).
+**Firma digitale per Pro Tools Retail**:
+- **Pro Tools Developer Build** carica direttamente il bundle `TrackNotes.aaxplugin` non firmato per test e sviluppo.
+- **Pro Tools Retail** (versione commerciale) richiede la firma del bundle `.aaxplugin` tramite **PACE Eden / iLok WrapTool** (`wraptool sign ...`).
 
 Percorsi di installazione AAX:
 - macOS: `/Library/Application Support/Avid/Audio/Plug-Ins/TrackNotes.aaxplugin`

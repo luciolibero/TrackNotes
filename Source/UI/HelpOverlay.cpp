@@ -133,7 +133,7 @@ void HelpOverlay::paint (juce::Graphics& g)
 
     g.setColour (theme::textSecondary);
     g.setFont (juce::Font (juce::FontOptions (11.5f)));
-    g.drawText (juce::String::fromUTF8 ("di Lucio Ardito  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.0.0"),
+    g.drawText (juce::String::fromUTF8 ("di Lucio Ardito  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.1.0"),
                 titleArea,
                 juce::Justification::centredLeft, false);
 

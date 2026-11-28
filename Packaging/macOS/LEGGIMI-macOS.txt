@@ -1,5 +1,5 @@
-TrackNotes — Lucio Ardito (macOS VST3 + AU + Standalone)
-========================================================
+TrackNotes — Lucio Ardito (macOS VST3 + AU + AAX + Standalone)
+==============================================================
 
 INSTALLAZIONE RAPIDA (1 CLIC)
 -----------------------------
@@ -12,7 +12,14 @@ INSTALLAZIONE RAPIDA (1 CLIC)
    - VST3:       ~/Library/Audio/Plug-Ins/VST3/TrackNotes.vst3
    - AU:         ~/Library/Audio/Plug-Ins/Components/TrackNotes.component
    - Standalone: /Applications/TrackNotes.app (oppure ~/Applications)
-   e rimuove la quarantena Gatekeeper + aggiorna la cache AU di Logic Pro.
+   e ti chiede se installare anche:
+   - AAX:        /Library/Application Support/Avid/Audio/Plug-Ins/TrackNotes.aaxplugin
 4. Riavvia la tua DAW: troverai il plugin sotto "Lucio Ardito -> TrackNotes".
+
+NOTA PRO TOOLS (AAX)
+--------------------
+- Su Pro Tools Developer Build il bundle AAX si carica direttamente.
+- Su Pro Tools Retail (versione commerciale) Avid richiede la firma digitale
+  del bundle TrackNotes.aaxplugin con PACE Eden / iLok WrapTool (wraptool sign).
 
 Supporto e caffe' su Ko-fi: https://ko-fi.com/lucio54341

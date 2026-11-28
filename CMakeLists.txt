@@ -1,14 +1,15 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TrackNotes VERSION 1.0.0 LANGUAGES C CXX)
+project(TrackNotes VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Optional configuration flags
-set(AAX_SDK_PATH "" CACHE PATH "Path to the official Avid AAX SDK (enables AAX build for Pro Tools)")
+set(AAX_SDK_PATH "" CACHE PATH "Optional custom path to Avid AAX SDK (defaults to JUCE 8 bundled AAX SDK on macOS/Windows)")
 set(JUCE_DIR "" CACHE PATH "Optional path to a local JUCE checkout (skips FetchContent download)")
+option(TRACKNOTES_BUILD_AAX "Build Pro Tools AAX plugin format on macOS and Windows" ON)
 option(TRACKNOTES_COPY_PLUGIN_AFTER_BUILD "Install compiled plugins into system plugin folders after build" OFF)
 option(TRACKNOTES_BUILD_TESTS "Build TrackNotes automated unit tests" ON)
 
@@ -27,24 +28,28 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
-# Determine plugin formats for current platform & SDK availability
+# Determine plugin formats for current platform
 set(TRACKNOTES_FORMATS VST3 Standalone)
 
 if(APPLE)
     list(APPEND TRACKNOTES_FORMATS AU)
 endif()
 
-if(AAX_SDK_PATH)
-    if(EXISTS "${AAX_SDK_PATH}")
-        message(STATUS "TrackNotes: Enabling AAX target using SDK at ${AAX_SDK_PATH}")
-        juce_set_aax_sdk_path("${AAX_SDK_PATH}")
-        list(APPEND TRACKNOTES_FORMATS AAX)
+if(TRACKNOTES_BUILD_AAX AND (APPLE OR WIN32))
+    if(AAX_SDK_PATH)
+        if(EXISTS "${AAX_SDK_PATH}")
+            message(STATUS "TrackNotes: Enabling AAX target using custom SDK at ${AAX_SDK_PATH}")
+            juce_set_aax_sdk_path("${AAX_SDK_PATH}")
+        else()
+            message(FATAL_ERROR "AAX_SDK_PATH was set to '${AAX_SDK_PATH}', but that directory does not exist.")
+        endif()
     else()
-        message(FATAL_ERROR "AAX_SDK_PATH was set to '${AAX_SDK_PATH}', but that directory does not exist.")
+        message(STATUS "TrackNotes: Enabling AAX target using JUCE 8 bundled AAX SDK")
     endif()
-else()
-    message(STATUS "TrackNotes: AAX_SDK_PATH not set -> building formats: ${TRACKNOTES_FORMATS}")
+    list(APPEND TRACKNOTES_FORMATS AAX)
 endif()
+
+message(STATUS "TrackNotes: Building formats: ${TRACKNOTES_FORMATS}")
 
 set(TRACKNOTES_SOURCES
     Source/Model/ImageCompressor.h
