@@ -48,7 +48,7 @@ HelpOverlay::HelpOverlay()
     kofiButton.setButtonText (juce::String::fromUTF8 ("Supporta su Ko-fi  \xc2\xb7  ko-fi.com/lucio54341"));
     kofiButton.setColour (juce::TextButton::buttonColourId, kKofiAccent);
     kofiButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
-    kofiButton.setTooltip ("Apri la pagina Ko-fi di Lucio Ardito nel browser");
+    kofiButton.setTooltip ("Apri la pagina Ko-fi di CQLab nel browser");
     kofiButton.setMouseCursor (juce::MouseCursor::PointingHandCursor);
     kofiButton.onClick = []
     {
@@ -133,7 +133,7 @@ void HelpOverlay::paint (juce::Graphics& g)
 
     g.setColour (theme::textSecondary);
     g.setFont (juce::Font (juce::FontOptions (11.5f)));
-    g.drawText (juce::String::fromUTF8 ("di Lucio Ardito  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.2.0"),
+    g.drawText (juce::String::fromUTF8 ("di CQLab  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.2.1"),
                 titleArea,
                 juce::Justification::centredLeft, false);
 

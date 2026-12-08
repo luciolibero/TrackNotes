@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TrackNotes VERSION 1.2.0 LANGUAGES C CXX)
+project(TrackNotes VERSION 1.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -78,8 +78,8 @@ set(TRACKNOTES_SOURCES
 )
 
 juce_add_plugin(TrackNotes
-    COMPANY_NAME "Lucio Ardito"
-    COMPANY_COPYRIGHT "Copyright (c) Lucio Ardito"
+    COMPANY_NAME "CQLab"
+    COMPANY_COPYRIGHT "Copyright (c) CQLab"
     BUNDLE_ID "com.lucioardito.tracknotes"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE

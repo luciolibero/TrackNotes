@@ -416,7 +416,7 @@ juce::MemoryBlock SessionPdfExporter::generatePdfBytes (const std::vector<TrackS
 
         const auto nowStr = juce::Time::getCurrentTime().formatted ("%d/%m/%Y %H:%M");
         juce::String sub;
-        sub << "Lucio Ardito  " << juce::String::fromUTF8 ("\xc2\xb7") << "  " << nowStr
+        sub << "CQLab  " << juce::String::fromUTF8 ("\xc2\xb7") << "  " << nowStr
             << "  " << juce::String::fromUTF8 ("\xc2\xb7") << "  "
             << static_cast<int> (tracks.size()) << (tracks.size() == 1 ? " traccia" : " tracce")
             << "  " << juce::String::fromUTF8 ("\xc2\xb7") << "  "
@@ -661,7 +661,7 @@ juce::MemoryBlock SessionPdfExporter::generatePdfBytes (const std::vector<TrackS
 
         p.setFillRgb (0.46f, 0.51f, 0.60f);
         p.drawText ("F1", 8.0f, kMarginX, footerTextY,
-                    juce::String::fromUTF8 ("TrackNotes by Lucio Ardito  \xc2\xb7  ko-fi.com/lucio54341"));
+                    juce::String::fromUTF8 ("TrackNotes by CQLab  \xc2\xb7  ko-fi.com/lucio54341"));
 
         const juce::String pageNum = "Pagina " + juce::String (i + 1) + " / " + juce::String (totalPages);
         const float numW = estimateStringWidth (pageNum, 8.0f, false);

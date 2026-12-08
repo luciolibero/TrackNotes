@@ -1,6 +1,6 @@
-# TrackNotes — Lucio Ardito
+# TrackNotes — CQLab
 
-Plugin audio multipiattaforma (**VST3**, **AU** su macOS, **AAX** per Pro Tools e **Standalone**) realizzato in **C++17 / JUCE 8** a nome **Lucio Ardito** (produttore nella DAW: `Lucio Ardito`, Bundle ID: `com.lucioardito.tracknotes`) per annotare note testuali e allegare foto dei settaggi direttamente sulle tracce della tua DAW.
+Plugin audio multipiattaforma (**VST3**, **AU** su macOS, **AAX** per Pro Tools e **Standalone**) realizzato in **C++17 / JUCE 8** a nome **CQLab** (produttore nella DAW: `CQLab`, Bundle ID: `com.lucioardito.tracknotes`) per annotare note testuali e allegare foto dei settaggi direttamente sulle tracce della tua DAW.
 
 Tutte le informazioni — titolo, testo e immagini compresse — vengono serializzate **direttamente nello stato binario del plugin salvato nel file di progetto della DAW** (`.als`, `.logicx`, `.ptx`, `.cpr`, `.rpp`, `.song`, ecc.), così da poter essere richiamate in qualsiasi momento in futuro senza dipendere da cartelle o file esterni.
 
@@ -156,5 +156,5 @@ TrackNotes/
 ## Licenza
 
 Distribuito con licenza **GNU General Public License v3.0 (GPLv3)** — vedi [`LICENSE`](LICENSE).  
-Copyright © Lucio Ardito · [Ko-fi](https://ko-fi.com/lucio54341)
+Copyright © CQLab · [Ko-fi](https://ko-fi.com/lucio54341)
 

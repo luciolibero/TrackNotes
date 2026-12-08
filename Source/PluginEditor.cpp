@@ -109,7 +109,7 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     // Status bar
     brandLabel.setFont (juce::Font (juce::FontOptions (11.5f, juce::Font::bold)));
     brandLabel.setColour (juce::Label::textColourId, tracknotes::theme::accent);
-    brandLabel.setText (juce::String::fromUTF8 ("TrackNotes \xc2\xb7 Lucio Ardito"), juce::dontSendNotification);
+    brandLabel.setText (juce::String::fromUTF8 ("TrackNotes \xc2\xb7 CQLab"), juce::dontSendNotification);
     addAndMakeVisible (brandLabel);
 
     statusMessageLabel.setFont (juce::Font (juce::FontOptions (11.5f)));

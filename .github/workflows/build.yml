@@ -141,7 +141,7 @@ jobs:
         run: |
           ls -lh release-assets
           cat << 'EOF' > release_notes.md
-          ## TrackNotes — by Lucio Ardito (VST3 / AU / AAX / Standalone)
+          ## TrackNotes — by CQLab (VST3 / AU / AAX / Standalone)
 
           Plugin audio multipiattaforma per annotare note testuali e foto dei settaggi direttamente sulle tracce della tua DAW, con salvataggio nativo nel file di sessione della DAW e pass-through audio a latenza zero.
 
@@ -172,7 +172,7 @@ jobs:
 
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "TrackNotes $GITHUB_REF_NAME — by Lucio Ardito" \
+            --title "TrackNotes $GITHUB_REF_NAME — by CQLab" \
             --notes-file release_notes.md \
             "release-assets/TrackNotes-macOS-VST3-AU-AAX.zip#TrackNotes-macOS-VST3-AU-AAX.zip (macOS Universal VST3 + AU + AAX + Installer)" \
             "release-assets/TrackNotes-Windows-VST3-AAX.zip#TrackNotes-Windows-VST3-AAX.zip (Windows x64 VST3 + AAX + Standalone)" \

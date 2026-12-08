@@ -17,7 +17,7 @@ if [ ! -w "$APP_DEST_DIR" ]; then
 fi
 
 echo "============================================================"
-echo "  TrackNotes — Lucio Ardito (Installer macOS VST3 / AU / AAX)"
+echo "  TrackNotes — CQLab (Installer macOS VST3 / AU / AAX)"
 echo "============================================================"
 echo ""
 
@@ -101,7 +101,7 @@ if [ -d "$AAX_DEST_DIR/TrackNotes.aaxplugin" ]; then
 fi
 echo ""
 echo "Riavvia la tua DAW (Logic Pro, Pro Tools, Ableton, Cubase, Reaper, ecc.)."
-echo "Troverai il plugin sotto il produttore: Lucio Ardito -> TrackNotes"
+echo "Troverai il plugin sotto il produttore: CQLab -> TrackNotes"
 echo ""
 echo "Supporto & Ko-fi: https://ko-fi.com/lucio54341"
 echo ""

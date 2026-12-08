@@ -1,4 +1,4 @@
-TrackNotes — Lucio Ardito (macOS VST3 + AU + AAX + Standalone)
+TrackNotes — CQLab (macOS VST3 + AU + AAX + Standalone)
 ==============================================================
 
 INSTALLAZIONE RAPIDA (1 CLIC)
@@ -14,7 +14,7 @@ INSTALLAZIONE RAPIDA (1 CLIC)
    - Standalone: /Applications/TrackNotes.app (oppure ~/Applications)
    e ti chiede se installare anche:
    - AAX:        /Library/Application Support/Avid/Audio/Plug-Ins/TrackNotes.aaxplugin
-4. Riavvia la tua DAW: troverai il plugin sotto "Lucio Ardito -> TrackNotes".
+4. Riavvia la tua DAW: troverai il plugin sotto "CQLab -> TrackNotes".
 
 NOTA PRO TOOLS (AAX)
 --------------------
