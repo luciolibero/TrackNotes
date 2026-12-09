@@ -17,6 +17,7 @@ public:
     ImageGalleryComponent();
 
     void setImages (const std::vector<NoteImage>& newImages);
+    void refreshLanguage();
 
     void paint (juce::Graphics& g) override;
     void resized() override;

@@ -1,7 +1,9 @@
 #include "Model/ImageCompressor.h"
 #include "Model/InstanceRegistry.h"
+#include "Model/Localization.h"
 #include "Model/NoteDocument.h"
 #include "Model/SessionPdfExporter.h"
+#include "Model/StudioTemplates.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 
@@ -52,6 +54,8 @@ public:
         testExportImportReplaceAndMerge();
         testExifOrientationAndManualRotation();
         testInstanceRegistryAndSessionPdfExport();
+        testTemplatesStatusTagsChecklistAndLiveSessionEdit();
+        testLocalizationItEnSwitching();
         testAudioPassThroughAndLayouts();
         testEditorInstantiationAndSnapshot();
     }
@@ -436,9 +440,123 @@ private:
                 expectEquals (buffer.getSample (ch, i), expected.getSample (ch, i));
     }
 
+    void testTemplatesStatusTagsChecklistAndLiveSessionEdit()
+    {
+        beginTest ("Studio templates, track status, tags, checklist, and live cross-track session edit");
+
+        // 1) Built-in templates in IT and EN
+        const auto builtInIt = tracknotes::StudioTemplates::getBuiltInTemplates (tracknotes::Language::Italian);
+        const auto builtInEn = tracknotes::StudioTemplates::getBuiltInTemplates (tracknotes::Language::English);
+        expectEquals (static_cast<int> (builtInIt.size()), 6);
+        expectEquals (static_cast<int> (builtInEn.size()), 6);
+        expect (builtInIt[0].notes.isNotEmpty());
+        expect (! builtInIt[0].checklistItems.isEmpty());
+        expect (! builtInIt[0].tags.isEmpty());
+
+        // 2) Apply template, toggle checklist, set status & tags, round-trip via DAW state
+        TrackNotesAudioProcessor p1;
+        TrackNotesAudioProcessor p2;
+
+        juce::AudioProcessor::TrackProperties tp1;
+        tp1.name = "01 Batteria";
+        tp1.colourARGB = 0xffd94f70u;
+        p1.updateTrackProperties (tp1);
+
+        juce::AudioProcessor::TrackProperties tp2;
+        tp2.name = "02 Chitarra";
+        tp2.colourARGB = 0xffe09f3eu;
+        p2.updateTrackProperties (tp2);
+
+        p1.applyTemplate (builtInIt[0], true);
+        p1.setTrackStatus (tracknotes::TrackStatus::Redo);
+        expect (p1.addTag ("Sala Grande"));
+        expect (! p1.addTag ("sala grande")); // case-insensitive dedup
+
+        const auto docBefore = p1.getDocumentCopy();
+        expect (docBefore.status == tracknotes::TrackStatus::Redo);
+        expect (docBefore.tags.contains ("Sala Grande"));
+        expect (! docBefore.checklist.empty());
+
+        const auto firstItemId = docBefore.checklist.front().id;
+        expect (p1.setChecklistItemChecked (firstItemId, true));
+        expectEquals (p1.getDocumentCopy().getCompletedChecklistCount(), 1);
+
+        // Save custom template to temp dir and reload
+        auto tempDir = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                           .getChildFile ("tn_tpl_test_" + juce::Uuid().toString());
+        juce::File savedTplFile;
+        expect (tracknotes::StudioTemplates::saveUserTemplateToDirectory (tempDir, "Mia Batteria Live", p1.getDocumentCopy(), &savedTplFile));
+        expect (savedTplFile.existsAsFile());
+
+        const auto loadedUserTpls = tracknotes::StudioTemplates::loadUserTemplatesFromDirectory (tempDir);
+        expectEquals (static_cast<int> (loadedUserTpls.size()), 1);
+        expectEquals (loadedUserTpls[0].name, juce::String ("Mia Batteria Live"));
+        expect (loadedUserTpls[0].tags.contains ("Sala Grande"));
+        expect (tracknotes::StudioTemplates::deleteUserTemplate (savedTplFile));
+        tempDir.deleteRecursively();
+
+        // DAW binary state round-trip
+        juce::MemoryBlock state;
+        p1.getStateInformation (state);
+        TrackNotesAudioProcessor restored;
+        restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+
+        const auto restoredDoc = restored.getDocumentCopy();
+        expect (restoredDoc.status == tracknotes::TrackStatus::Redo);
+        expect (restoredDoc.tags.contains ("Sala Grande"));
+        expectEquals (restoredDoc.getCompletedChecklistCount(), 1);
+        expectEquals (restoredDoc.checklist.size(), docBefore.checklist.size());
+
+        // Live cross-track edit via InstanceRegistry (simulating Session Overview editing Track 2)
+        const bool edited = tracknotes::InstanceRegistry::getInstance().withProcessorByNumber (
+            p2.getInstanceNumber(),
+            [] (TrackNotesAudioProcessor& target)
+            {
+                target.setTitle ("JMP 100W Crunch", true, true);
+                target.setTrackStatus (tracknotes::TrackStatus::Done, true);
+                target.addTag ("Crunch", true);
+                target.addChecklistItem ("Allineamento fase SM57/Ribbon", true);
+            });
+        expect (edited);
+        const auto p2Doc = p2.getDocumentCopy();
+        expectEquals (p2Doc.title, juce::String ("JMP 100W Crunch"));
+        expect (p2Doc.status == tracknotes::TrackStatus::Done);
+        expect (p2Doc.tags.contains ("Crunch"));
+        expectEquals (static_cast<int> (p2Doc.checklist.size()), 1);
+
+        // Export PDF containing status, tags, and checklist
+        tracknotes::PdfExportOptions pdfOpts;
+        pdfOpts.contentMode = tracknotes::PdfContentMode::NotesAndImages;
+        const auto pdfBytes = tracknotes::SessionPdfExporter::generatePdfBytes (p1.captureAllSessionSnapshots(), pdfOpts);
+        expect (pdfBytes.getSize() > 500);
+        const juce::String pdfText (static_cast<const char*> (pdfBytes.getData()), pdfBytes.getSize());
+        expect (pdfText.contains ("CHECKLIST"));
+        expect (pdfText.contains ("#Sala Grande"));
+    }
+
+    void testLocalizationItEnSwitching()
+    {
+        beginTest ("IT / EN localization switching");
+
+        auto& loc = tracknotes::Localization::getInstance();
+        const auto originalLang = loc.getLanguage();
+
+        loc.setLanguage (tracknotes::Language::Italian, false);
+        expectEquals (tracknotes::getTrackStatusDisplayName (tracknotes::TrackStatus::Redo), juce::String ("Da rifare"));
+        expectEquals (tracknotes::SessionPdfExporter::getContentModeDisplayName (tracknotes::PdfContentMode::NotesOnly),
+                      juce::String ("Solo Note"));
+
+        loc.setLanguage (tracknotes::Language::English, false);
+        expectEquals (tracknotes::getTrackStatusDisplayName (tracknotes::TrackStatus::Redo), juce::String ("Redo / Fix"));
+        expectEquals (tracknotes::SessionPdfExporter::getContentModeDisplayName (tracknotes::PdfContentMode::NotesOnly),
+                      juce::String ("Notes Only"));
+
+        loc.setLanguage (originalLang, false);
+    }
+
     void testEditorInstantiationAndSnapshot()
     {
-        beginTest ("Plugin editor instantiation, resize, and rendering");
+        beginTest ("Plugin editor instantiation, resize, Track View & Session Overview rendering");
 
         auto imgFile1 = juce::File::createTempFile ("_tracknotes_1176.png");
         auto imgFile2 = juce::File::createTempFile ("_tracknotes_amp.png");
@@ -452,13 +570,34 @@ private:
         }
 
         TrackNotesAudioProcessor proc;
-        proc.setTitle ("Voce Lead - Catena Hardware", false);
+        juce::AudioProcessor::TrackProperties tp;
+        tp.name = "01 Voce Lead";
+        tp.colourARGB = 0xff4e8df5u;
+        proc.updateTrackProperties (tp);
+        proc.setTitle ("Catena Hardware U87", false);
+        proc.setTrackStatus (tracknotes::TrackStatus::InProgress);
+        proc.addTag ("Voce");
+        proc.addTag ("Outboard");
         proc.setNotes (
             "Microfono: Neumann U87 (Cardioide, pad OFF)\n"
             "Preamp: Neve 1073 - Gain +40dB, HPF 80Hz\n"
             "Compressore: 1176 Rev A - Ratio 4:1, Attack 3, Release 7\n"
             "Note: distanza 18cm dal pop filter. Ripetere stesso gain sui ritornelli.",
             false);
+        const auto c1 = proc.addChecklistItem ("Verifica pop filter e distanza 18cm");
+        proc.setChecklistItemChecked (c1, true);
+        proc.addChecklistItem ("Controllo gain ritornelli");
+
+        // Second track in session so Session Overview shows multiple tracks
+        TrackNotesAudioProcessor proc2;
+        juce::AudioProcessor::TrackProperties tp2;
+        tp2.name = "02 Chitarra Crunch";
+        tp2.colourARGB = 0xffe09f3eu;
+        proc2.updateTrackProperties (tp2);
+        proc2.setTitle ("JMP 100W + 4x12", false);
+        proc2.setTrackStatus (tracknotes::TrackStatus::Redo);
+        proc2.addTag ("Chitarra");
+        proc2.setNotes ("SM57 + Ribbon, allineare fase prima del mix.", false);
 
         juce::String id1, id2;
         expect (proc.addImageFromFile (imgFile1, &id1).success);
@@ -471,11 +610,11 @@ private:
 
         if (editor != nullptr)
         {
-            editor->setBounds (0, 0, 900, 580);
+            editor->setBounds (0, 0, 960, 620);
             auto snapshot = editor->createComponentSnapshot (editor->getLocalBounds());
             expect (snapshot.isValid());
-            expectEquals (snapshot.getWidth(), 900);
-            expectEquals (snapshot.getHeight(), 580);
+            expectEquals (snapshot.getWidth(), 960);
+            expectEquals (snapshot.getHeight(), 620);
 
             const auto snapshotPath = juce::SystemStats::getEnvironmentVariable ("TRACKNOTES_SNAPSHOT_PATH", {});
             if (snapshotPath.isNotEmpty())
@@ -487,9 +626,25 @@ private:
                 expect (png.writeImageToStream (snapshot, out));
             }
 
-            // Verify Help overlay with Ko-fi link renders cleanly
+            // Verify Session Overview tab and Help overlay render cleanly
             if (auto* tnEditor = dynamic_cast<TrackNotesAudioProcessorEditor*> (editor.get()))
             {
+                tnEditor->setSessionViewActive (true);
+                expect (tnEditor->isSessionViewActive());
+                auto sessionSnap = editor->createComponentSnapshot (editor->getLocalBounds());
+                expect (sessionSnap.isValid());
+
+                const auto sessionSnapPath = juce::SystemStats::getEnvironmentVariable ("TRACKNOTES_SESSION_SNAPSHOT_PATH", {});
+                if (sessionSnapPath.isNotEmpty())
+                {
+                    juce::File outFile (sessionSnapPath);
+                    outFile.deleteFile();
+                    juce::FileOutputStream out (outFile);
+                    juce::PNGImageFormat png;
+                    expect (png.writeImageToStream (sessionSnap, out));
+                }
+
+                tnEditor->setSessionViewActive (false);
                 tnEditor->showHelpOverlay();
                 auto helpSnap = editor->createComponentSnapshot (editor->getLocalBounds());
                 expect (helpSnap.isValid());
@@ -506,7 +661,7 @@ private:
             }
 
             // Also verify compact stacked layout
-            editor->setBounds (0, 0, 640, 480);
+            editor->setBounds (0, 0, 660, 480);
             auto compactSnap = editor->createComponentSnapshot (editor->getLocalBounds());
             expect (compactSnap.isValid());
         }

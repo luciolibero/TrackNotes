@@ -1,4 +1,5 @@
 #include "InstanceRegistry.h"
+#include "Localization.h"
 #include "../PluginProcessor.h"
 
 #include <algorithm>
@@ -24,14 +25,12 @@ juce::String TrackSnapshot::getDisplayHeading() const
     if (track.isNotEmpty())
         return track;
 
-    return "Traccia #" + juce::String (instanceNumber);
+    return tr ("Traccia #", "Track #") + juce::String (instanceNumber);
 }
 
 bool TrackSnapshot::hasContent() const noexcept
 {
-    return document.title.trim().isNotEmpty()
-        || document.notes.trim().isNotEmpty()
-        || ! document.images.empty();
+    return document.hasAnyMetadataOrContent();
 }
 
 InstanceRegistry& InstanceRegistry::getInstance()
@@ -61,6 +60,8 @@ int InstanceRegistry::registerProcessor (TrackNotesAudioProcessor* processor)
         entries.push_back ({ processor, assignedNumber });
     }
 
+    countDirty.store (true);
+    dataDirty.store (true);
     if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
         triggerAsyncUpdate();
 
@@ -84,8 +85,13 @@ void InstanceRegistry::unregisterProcessor (TrackNotesAudioProcessor* processor)
         }
     }
 
-    if (removed && juce::MessageManager::getInstanceWithoutCreating() != nullptr)
-        triggerAsyncUpdate();
+    if (removed)
+    {
+        countDirty.store (true);
+        dataDirty.store (true);
+        if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
+            triggerAsyncUpdate();
+    }
 }
 
 size_t InstanceRegistry::getInstanceCount() const
@@ -110,6 +116,45 @@ std::vector<TrackSnapshot> InstanceRegistry::captureAllSnapshots() const
     return snapshots;
 }
 
+bool InstanceRegistry::captureSnapshotByNumber (int instanceNumber, TrackSnapshot& outSnapshot) const
+{
+    const juce::ScopedLock sl (lock);
+    for (const auto& entry : entries)
+    {
+        if (entry.instanceNumber == instanceNumber && entry.processor != nullptr)
+        {
+            outSnapshot = entry.processor->captureTrackSnapshot();
+            return true;
+        }
+    }
+    return false;
+}
+
+bool InstanceRegistry::withProcessorByNumber (int instanceNumber,
+                                              const std::function<void (TrackNotesAudioProcessor&)>& fn)
+{
+    if (! fn)
+        return false;
+
+    const juce::ScopedLock sl (lock);
+    for (const auto& entry : entries)
+    {
+        if (entry.instanceNumber == instanceNumber && entry.processor != nullptr)
+        {
+            fn (*entry.processor);
+            return true;
+        }
+    }
+    return false;
+}
+
+void InstanceRegistry::notifySessionDataChanged()
+{
+    dataDirty.store (true);
+    if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
+        triggerAsyncUpdate();
+}
+
 void InstanceRegistry::addListener (Listener* listener)
 {
     listeners.add (listener);
@@ -122,8 +167,17 @@ void InstanceRegistry::removeListener (Listener* listener)
 
 void InstanceRegistry::handleAsyncUpdate()
 {
-    const auto count = getInstanceCount();
-    listeners.call ([count] (Listener& l) { l.instanceCountChanged (count); });
+    const bool notifyCount = countDirty.exchange (false);
+    const bool notifyData  = dataDirty.exchange (false);
+
+    if (notifyCount)
+    {
+        const auto count = getInstanceCount();
+        listeners.call ([count] (Listener& l) { l.instanceCountChanged (count); });
+    }
+
+    if (notifyData)
+        listeners.call ([] (Listener& l) { l.sessionDataChanged(); });
 }
 
 } // namespace tracknotes

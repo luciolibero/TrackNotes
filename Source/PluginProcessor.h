@@ -2,6 +2,7 @@
 
 #include "Model/InstanceRegistry.h"
 #include "Model/NoteDocument.h"
+#include "Model/StudioTemplates.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -57,16 +58,28 @@ public:
     void updateTrackProperties (const TrackProperties& properties) override;
 
     //==============================================================================
-    // Thread-safe document API for UI and tests
+    // Thread-safe document API for UI, Session Overview, and tests
+    int getInstanceNumber() const noexcept { return instanceNumber; }
     tracknotes::NoteDocument getDocumentCopy() const;
     tracknotes::TrackSnapshot captureTrackSnapshot() const;
     std::vector<tracknotes::TrackSnapshot> captureAllSessionSnapshots() const;
     size_t getActiveSessionInstanceCount() const;
     juce::String getDawTrackName() const;
 
-    void setTitle (const juce::String& newTitle, bool notifyHost = true);
-    void setNotes (const juce::String& newNotes, bool notifyHost = true);
+    void setTitle (const juce::String& newTitle, bool notifyHost = true, bool notifyLocalEditors = false);
+    void setNotes (const juce::String& newNotes, bool notifyHost = true, bool notifyLocalEditors = false);
     void setCompressionPreset (tracknotes::CompressionPreset preset);
+
+    void setTrackStatus (tracknotes::TrackStatus newStatus, bool notifyLocalEditors = false);
+    bool addTag (const juce::String& rawTag, bool notifyLocalEditors = false);
+    bool removeTag (const juce::String& tag, bool notifyLocalEditors = false);
+
+    juce::String addChecklistItem (const juce::String& text, bool notifyLocalEditors = false);
+    bool setChecklistItemChecked (const juce::String& itemId, bool checked, bool notifyLocalEditors = false);
+    bool toggleChecklistItem (const juce::String& itemId, bool notifyLocalEditors = false);
+    bool removeChecklistItem (const juce::String& itemId, bool notifyLocalEditors = false);
+
+    void applyTemplate (const tracknotes::StudioTemplate& tpl, bool replaceExisting, bool notifyLocalEditors = false);
 
     tracknotes::CompressedImageResult addImageFromFile (const juce::File& file,
                                                         juce::String* outImageId = nullptr);

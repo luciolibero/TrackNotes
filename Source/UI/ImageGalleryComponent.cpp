@@ -1,6 +1,7 @@
 #include "ImageGalleryComponent.h"
 #include "Theme.h"
 #include "../Model/ImageCompressor.h"
+#include "../Model/Localization.h"
 
 #include <algorithm>
 
@@ -213,13 +214,11 @@ void ImageGalleryComponent::GridContent::layoutCards (int availableWidth)
 
 ImageGalleryComponent::ImageGalleryComponent()
 {
-    headerLabel.setText ("IMMAGINI SETTAGGI", juce::dontSendNotification);
     headerLabel.setFont (juce::Font (juce::FontOptions (11.5f, juce::Font::bold)));
     headerLabel.setColour (juce::Label::textColourId, theme::textSecondary);
     addAndMakeVisible (headerLabel);
 
     addButton.setColour (juce::TextButton::buttonColourId, theme::accent);
-    addButton.setTooltip ("Seleziona una o piu' foto di settaggi (PNG, JPG, GIF, BMP)");
     addButton.onClick = [this]
     {
         if (onAddImageClicked)
@@ -230,17 +229,28 @@ ImageGalleryComponent::ImageGalleryComponent()
     viewport.setViewedComponent (&gridContent, false);
     viewport.setScrollBarsShown (true, false);
     addAndMakeVisible (viewport);
+
+    refreshLanguage();
+}
+
+void ImageGalleryComponent::refreshLanguage()
+{
+    juce::String headerText = tr ("IMMAGINI SETTAGGI", "SETTING PHOTOS");
+    if (! images.empty())
+        headerText << " (" << static_cast<int> (images.size()) << ")";
+    headerLabel.setText (headerText, juce::dontSendNotification);
+
+    addButton.setButtonText (tr ("+ Aggiungi", "+ Add"));
+    addButton.setTooltip (tr ("Seleziona una o piu' foto di settaggi (PNG, JPG, GIF, BMP)",
+                              "Select one or more setting photos (PNG, JPG, GIF, BMP)"));
+    repaint();
 }
 
 void ImageGalleryComponent::setImages (const std::vector<NoteImage>& newImages)
 {
     images = newImages;
     rebuildCards();
-
-    juce::String headerText = "IMMAGINI SETTAGGI";
-    if (! images.empty())
-        headerText << " (" << static_cast<int> (images.size()) << ")";
-    headerLabel.setText (headerText, juce::dontSendNotification);
+    refreshLanguage();
 
     viewport.setVisible (! images.empty());
     resized();
@@ -320,13 +330,14 @@ void ImageGalleryComponent::paint (juce::Graphics& g)
 
         g.setColour (theme::textPrimary);
         g.setFont (juce::Font (juce::FontOptions (14.0f, juce::Font::bold)));
-        g.drawText ("Trascina qui le immagini dei settaggi",
+        g.drawText (tr ("Trascina qui le immagini dei settaggi", "Drop setting photos here"),
                     dropArea.withY (cy + 22.0f).withHeight (22.0f),
                     juce::Justification::centred, false);
 
         g.setColour (theme::textSecondary);
         g.setFont (juce::Font (juce::FontOptions (12.0f)));
-        g.drawText ("oppure clicca qui / '+ Aggiungi' (compressione automatica per la DAW)",
+        g.drawText (tr ("oppure clicca qui / '+ Aggiungi' (compressione automatica per la DAW)",
+                        "or click here / '+ Add' (automatic compression for DAW recall)"),
                     dropArea.withY (cy + 44.0f).withHeight (20.0f),
                     juce::Justification::centred, true);
     }

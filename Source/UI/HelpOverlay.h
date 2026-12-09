@@ -15,6 +15,7 @@ public:
     void open();
     void close();
     bool isOpen() const noexcept { return isVisible(); }
+    void refreshLanguage();
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -26,7 +27,7 @@ private:
 
     juce::TextButton closeIconButton { "X" };
     juce::TextButton kofiButton;
-    juce::TextButton closeButton { "Chiudi" };
+    juce::TextButton closeButton;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HelpOverlay)
 };

@@ -1,54 +1,60 @@
 #include "HelpOverlay.h"
+#include "../Model/Localization.h"
 #include "Theme.h"
-
-#include <algorithm>
 
 namespace tracknotes
 {
 
 namespace
 {
-    inline const juce::Colour kKofiAccent { 0xffff5e5b };
-
-    struct HelpItem
+    struct HelpStep
     {
-        const char* titleUtf8;
-        const char* bodyUtf8;
+        const char* titleIt;
+        const char* bodyIt;
+        const char* titleEn;
+        const char* bodyEn;
     };
 
-    constexpr HelpItem kHelpItems[] = {
+    constexpr HelpStep kHelpSteps[] =
+    {
         {
-            "1. Salvataggio automatico nella DAW",
-            "Titolo, note testuali e immagini vengono salvati direttamente nel file del progetto della DAW (nessuna cartella esterna richiesta) con audio pass-through a latenza zero."
+            "1. Salvataggio automatico nella DAW + Template & Checklist",
+            "Note, stato traccia, tag, checklist e foto vengono salvati nel progetto DAW con latenza zero. Usa 'Template' per inserire setup pronti o salvare i tuoi.",
+            "1. Native DAW Recall + Studio Templates & Checklist",
+            "Notes, track status, tags, recall checklist and photos are stored inside the DAW project with zero latency. Use 'Template' for presets or save your own."
         },
         {
-            "2. Foto dei settaggi e compressione",
-            "Trascina una o pi\xc3\xb9 immagini sulla finestra oppure clicca '+ Aggiungi'. Le foto da smartphone vengono raddrizzate automaticamente (EXIF) e compresse in base al preset scelto (Compatto, Bilanciato, Alta). Premi 'Ricomp.' per ottimizzare le foto gi\xc3\xa0 inserite."
+            "2. Panoramica Live Sessione (tab Sessione)",
+            "Clicca 'Sessione (N)' in alto per vedere, cercare, filtrare per stato/tag e modificare live tutte le tracce TrackNotes da un'unica finestra.",
+            "2. Live Session Overview (Session tab)",
+            "Click 'Session (N)' at the top to browse, search, filter by status/tags and live-edit all TrackNotes tracks across the DAW from one window."
         },
         {
-            "3. Zoom, rotazione e didascalie",
-            "Clicca una miniatura per aprirla a schermo intero: usa la rotella del mouse o il doppio clic per lo zoom, trascina per spostarti, modifica la didascalia, usa 'Ruota' (90\xc2\xb0) o 'Salva JPG' per esportare una copia."
+            "3. Foto dei settaggi, compressione & Lightbox",
+            "Trascina immagini o clicca '+ Aggiungi' (EXIF auto + 3 preset compressione). Clicca una miniatura per zoom 500%, rotazione 90° e Salva JPG.",
+            "3. Setting Photos, Compression & Lightbox",
+            "Drag & drop photos or click '+ Add' (auto-EXIF + 3 compression presets). Click any thumbnail for 500% zoom, 90° rotate, captions & Save JPG."
         },
         {
-            "4. Esporta PDF di tutta la sessione e schede (.tracknotes)",
-            "Dal menu 'Esporta' puoi creare un PDF traccia per traccia con tutte le istanze caricate nella DAW (Note + Immagini, Solo Note o Solo Immagini) oppure esportare/importare singole schede .tracknotes tra progetti diversi."
+            "4. Export PDF della sessione & schede (.tracknotes)",
+            "Esporta in 1 clic un PDF A4 multipagina (completo o filtrato per stato) con note, tag, checklist e foto, oppure condividi schede .tracknotes.",
+            "4. Session PDF Export & Portable Cards (.tracknotes)",
+            "Export a multi-page A4 Recall PDF (full session or filtered by status) with notes, tags, checklist and photos, or share .tracknotes cards."
         }
     };
+
+    const juce::Colour kKofiAccent (0xffff5e5b);
 } // namespace
 
 HelpOverlay::HelpOverlay()
 {
-    setVisible (false);
     setWantsKeyboardFocus (true);
 
-    closeIconButton.setTooltip ("Chiudi guida (Esc)");
     closeIconButton.onClick = [this] { close(); };
     addAndMakeVisible (closeIconButton);
 
-    kofiButton.setButtonText (juce::String::fromUTF8 ("Supporta su Ko-fi  \xc2\xb7  ko-fi.com/lucio54341"));
     kofiButton.setColour (juce::TextButton::buttonColourId, kKofiAccent);
     kofiButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
-    kofiButton.setTooltip ("Apri la pagina Ko-fi di CQLab nel browser");
     kofiButton.setMouseCursor (juce::MouseCursor::PointingHandCursor);
     kofiButton.onClick = []
     {
@@ -56,13 +62,27 @@ HelpOverlay::HelpOverlay()
     };
     addAndMakeVisible (kofiButton);
 
-    closeButton.setTooltip ("Chiudi guida");
     closeButton.onClick = [this] { close(); };
     addAndMakeVisible (closeButton);
+
+    refreshLanguage();
+}
+
+void HelpOverlay::refreshLanguage()
+{
+    closeIconButton.setTooltip (tr ("Chiudi guida (Esc)", "Close guide (Esc)"));
+    kofiButton.setButtonText (tr ("Supporta su Ko-fi  \xc2\xb7  ko-fi.com/lucio54341",
+                                  "Support on Ko-fi  \xc2\xb7  ko-fi.com/lucio54341"));
+    kofiButton.setTooltip (tr ("Apri la pagina Ko-fi di CQLab nel browser",
+                               "Open CQLab's Ko-fi page in your browser"));
+    closeButton.setButtonText (tr ("Chiudi", "Close"));
+    closeButton.setTooltip (tr ("Chiudi guida", "Close guide"));
+    repaint();
 }
 
 void HelpOverlay::open()
 {
+    refreshLanguage();
     setVisible (true);
     toFront (true);
     grabKeyboardFocus();
@@ -77,8 +97,8 @@ void HelpOverlay::close()
 
 juce::Rectangle<int> HelpOverlay::getCardBounds() const
 {
-    const int w = std::clamp (getWidth() - 56, 460, 620);
-    const int h = std::clamp (getHeight() - 48, 360, 440);
+    const int w = std::clamp (getWidth() - 56, 480, 640);
+    const int h = std::clamp (getHeight() - 48, 370, 456);
     return juce::Rectangle<int> (0, 0, w, h).withCentre (getLocalBounds().getCentre());
 }
 
@@ -127,13 +147,14 @@ void HelpOverlay::paint (juce::Graphics& g)
     auto titleArea = header.withTrimmedLeft (58).withTrimmedRight (52).reduced (0, 8);
     g.setColour (theme::textPrimary);
     g.setFont (juce::Font (juce::FontOptions (15.5f, juce::Font::bold)));
-    g.drawText (juce::String::fromUTF8 ("TrackNotes \xe2\x80\x94 Guida rapida"),
+    g.drawText (tr ("TrackNotes \xe2\x80\x94 Guida rapida", "TrackNotes \xe2\x80\x94 Quick Guide"),
                 titleArea.removeFromTop (22),
                 juce::Justification::centredLeft, false);
 
     g.setColour (theme::textSecondary);
     g.setFont (juce::Font (juce::FontOptions (11.5f)));
-    g.drawText (juce::String::fromUTF8 ("di CQLab  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.2.1"),
+    g.drawText (tr ("di CQLab  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.3.0",
+                    "by CQLab  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.3.0"),
                 titleArea,
                 juce::Justification::centredLeft, false);
 
@@ -145,57 +166,52 @@ void HelpOverlay::paint (juce::Graphics& g)
                           static_cast<float> (footer.getX()),
                           static_cast<float> (footer.getRight()));
 
-    // Help items body
+    // Steps body
     auto body = fullCard.withTrimmedTop (56).reduced (18, 12);
-    const int itemCount = static_cast<int> (std::size (kHelpItems));
+    const int stepCount = static_cast<int> (std::size (kHelpSteps));
     const int rowGap = 8;
-    const int rowH = (body.getHeight() - rowGap * (itemCount - 1)) / itemCount;
+    const int rowHeight = (body.getHeight() - rowGap * (stepCount - 1)) / stepCount;
 
-    for (int i = 0; i < itemCount; ++i)
+    for (int i = 0; i < stepCount; ++i)
     {
-        auto row = body.removeFromTop (rowH);
-        if (i + 1 < itemCount)
+        auto row = body.removeFromTop (rowHeight);
+        if (i + 1 < stepCount)
             body.removeFromTop (rowGap);
 
-        g.setColour (theme::bgCard.withAlpha (0.55f));
-        g.fillRoundedRectangle (row.toFloat(), 7.0f);
-        g.setColour (theme::border.withAlpha (0.85f));
-        g.drawRoundedRectangle (row.toFloat().reduced (0.5f), 7.0f, 1.0f);
+        g.setColour (theme::bgCard);
+        g.fillRoundedRectangle (row.toFloat(), 6.0f);
+        g.setColour (theme::border);
+        g.drawRoundedRectangle (row.toFloat().reduced (0.5f), 6.0f, 1.0f);
 
         auto inner = row.reduced (12, 6);
-        auto itemTitle = inner.removeFromTop (18);
-
         g.setColour (theme::accent);
         g.setFont (juce::Font (juce::FontOptions (12.5f, juce::Font::bold)));
-        g.drawText (juce::String::fromUTF8 (kHelpItems[i].titleUtf8),
-                    itemTitle,
+        g.drawText (tr (kHelpSteps[i].titleIt, kHelpSteps[i].titleEn),
+                    inner.removeFromTop (18),
                     juce::Justification::centredLeft, false);
 
-        g.setColour (theme::textPrimary.withAlpha (0.92f));
-        g.setFont (juce::Font (juce::FontOptions (12.0f)));
-        g.drawFittedText (juce::String::fromUTF8 (kHelpItems[i].bodyUtf8),
+        g.setColour (theme::textPrimary);
+        g.setFont (juce::Font (juce::FontOptions (11.8f)));
+        g.drawFittedText (tr (kHelpSteps[i].bodyIt, kHelpSteps[i].bodyEn),
                           inner,
-                          juce::Justification::topLeft,
-                          3,
-                          1.0f);
+                          juce::Justification::topLeft, 3, 1.0f);
     }
 
     // Outer card border
     g.setColour (theme::borderLight);
-    g.drawRoundedRectangle (getCardBounds().toFloat().reduced (0.5f), radius, 1.2f);
+    g.drawRoundedRectangle (getCardBounds().toFloat().reduced (0.5f), radius, 1.0f);
 }
 
 void HelpOverlay::resized()
 {
     auto card = getCardBounds();
+    auto header = card.removeFromTop (56);
+    closeIconButton.setBounds (header.removeFromRight (44).reduced (8, 13));
 
-    auto header = card.removeFromTop (56).reduced (14, 12);
-    closeIconButton.setBounds (header.removeFromRight (32));
-
-    auto footer = card.removeFromBottom (58).reduced (16, 12);
-    closeButton.setBounds (footer.removeFromRight (84));
+    auto footer = card.removeFromBottom (58).reduced (18, 12);
+    closeButton.setBounds (footer.removeFromRight (88));
     footer.removeFromRight (10);
-    kofiButton.setBounds (footer.removeFromLeft (std::min (290, footer.getWidth())));
+    kofiButton.setBounds (footer.removeFromLeft (juce::jmin (290, footer.getWidth())));
 }
 
 bool HelpOverlay::keyPressed (const juce::KeyPress& key)

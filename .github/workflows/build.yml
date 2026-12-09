@@ -147,12 +147,14 @@ jobs:
 
           ### Funzionalità incluse
           - **Formati compilati**: **VST3**, **AU** (macOS), **AAX** (macOS & Windows per Pro Tools) e **Standalone**.
-          - **Esportazione PDF di tutta la sessione DAW**: rileva automaticamente tutte le istanze caricate nella DAW (con nome e colore traccia) ed esporta un **PDF A4 multipagina traccia per traccia** (*Note + Immagini*, *Solo Note* o *Solo Immagini*).
-          - **Persistenza nativa nel file della DAW** (`getStateInformation` / `setStateInformation`, formato binario compatto `TNOT`).
-          - **Compressione e ridimensionamento automatico** delle foto (preset *Compatto*, *Bilanciato*, *Alta* + pulsante **Ricomp.** + indicatore spazio DAW).
-          - **Orientamento EXIF automatico** per le foto da smartphone + **Lightbox** con zoom fino a 500%, pan, **rotazione 90°**, didascalie e **Salva JPG**.
+          - **Template da studio & Template personalizzati (`v1.3.0`)**: 6 template pronti per la sala (*Batteria, Chitarra, Basso, Voce, Synth/Outboard, Mix*) + salvataggio dei propri template personalizzati riutilizzabili in tutte le DAW.
+          - **Stato traccia, Tag rapidi & Checklist recall (`v1.3.0`)**: stato (*Da registrare / In corso / Da rifare / OK*), tag cliccabili e checklist spuntabile salvati nella DAW e inclusi nel PDF.
+          - **Panoramica Live Sessione (`Sessione (N)`, `v1.3.0`)**: cerca, filtra per stato/tag, visualizza foto e modifica in tempo reale qualsiasi istanza TrackNotes della sessione DAW da un'unica finestra.
+          - **Esportazione PDF della sessione DAW (completo o filtrato)**: esporta un **PDF A4 multipagina traccia per traccia** (*Note + Immagini*, *Solo Note* o *Solo Immagini*) con stato, tag, checklist, note e foto.
+          - **Persistenza nativa nel file della DAW** (`getStateInformation` / `setStateInformation`, formato binario `TNOT` 100% retrocompatibile).
+          - **Compressione e ridimensionamento automatico** delle foto (*Compatto*, *Bilanciato*, *Alta* + **Ricomp.** + indicatore spazio DAW), **EXIF automatico** e **Lightbox** con zoom 500%, **rotazione 90°** e **Salva JPG**.
           - **Esportazione / Importazione** di schede complete (`.tracknotes`) tra progetti e DAW diverse (Sostituisci o Unisci).
-          - **Guida rapida integrata (`?`)** e supporto **Ko-fi**.
+          - **Interfaccia bilingue `IT / EN`**, **Guida rapida (`?`)** e supporto **Ko-fi**.
 
           ### Installazione rapida
           - **macOS (`TrackNotes-macOS-VST3-AU-AAX.zip` — Universal Apple Silicon & Intel)**:

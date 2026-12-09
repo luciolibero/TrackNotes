@@ -100,6 +100,7 @@ void TrackNotesAudioProcessor::setStateInformation (const void* data, int sizeIn
     }
 
     triggerAsyncUpdate();
+    tracknotes::InstanceRegistry::getInstance().notifySessionDataChanged();
 }
 
 void TrackNotesAudioProcessor::updateTrackProperties (const TrackProperties& properties)
@@ -116,6 +117,7 @@ void TrackNotesAudioProcessor::updateTrackProperties (const TrackProperties& pro
     }
 
     triggerAsyncUpdate();
+    tracknotes::InstanceRegistry::getInstance().notifySessionDataChanged();
 }
 
 tracknotes::NoteDocument TrackNotesAudioProcessor::getDocumentCopy() const
@@ -152,7 +154,7 @@ juce::String TrackNotesAudioProcessor::getDawTrackName() const
     return dawTrackName;
 }
 
-void TrackNotesAudioProcessor::setTitle (const juce::String& newTitle, bool notifyHost)
+void TrackNotesAudioProcessor::setTitle (const juce::String& newTitle, bool notifyHost, bool notifyLocalEditors)
 {
     bool changed = false;
     {
@@ -164,11 +166,19 @@ void TrackNotesAudioProcessor::setTitle (const juce::String& newTitle, bool noti
         }
     }
 
-    if (changed && notifyHost)
-        notifyHostStateChanged();
+    if (changed)
+    {
+        if (notifyHost)
+            notifyHostStateChanged();
+        else
+            tracknotes::InstanceRegistry::getInstance().notifySessionDataChanged();
+
+        if (notifyLocalEditors)
+            triggerAsyncUpdate();
+    }
 }
 
-void TrackNotesAudioProcessor::setNotes (const juce::String& newNotes, bool notifyHost)
+void TrackNotesAudioProcessor::setNotes (const juce::String& newNotes, bool notifyHost, bool notifyLocalEditors)
 {
     bool changed = false;
     {
@@ -180,8 +190,16 @@ void TrackNotesAudioProcessor::setNotes (const juce::String& newNotes, bool noti
         }
     }
 
-    if (changed && notifyHost)
-        notifyHostStateChanged();
+    if (changed)
+    {
+        if (notifyHost)
+            notifyHostStateChanged();
+        else
+            tracknotes::InstanceRegistry::getInstance().notifySessionDataChanged();
+
+        if (notifyLocalEditors)
+            triggerAsyncUpdate();
+    }
 }
 
 void TrackNotesAudioProcessor::setCompressionPreset (tracknotes::CompressionPreset preset)
@@ -198,6 +216,144 @@ void TrackNotesAudioProcessor::setCompressionPreset (tracknotes::CompressionPres
 
     if (changed)
         notifyHostStateChanged();
+}
+
+void TrackNotesAudioProcessor::setTrackStatus (tracknotes::TrackStatus newStatus, bool notifyLocalEditors)
+{
+    bool changed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        if (document.status != newStatus)
+        {
+            document.status = newStatus;
+            changed = true;
+        }
+    }
+
+    if (changed)
+    {
+        notifyHostStateChanged();
+        if (notifyLocalEditors)
+            triggerAsyncUpdate();
+    }
+}
+
+bool TrackNotesAudioProcessor::addTag (const juce::String& rawTag, bool notifyLocalEditors)
+{
+    bool added = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        added = document.addTag (rawTag);
+    }
+
+    if (added)
+    {
+        notifyHostStateChanged();
+        if (notifyLocalEditors)
+            triggerAsyncUpdate();
+    }
+    return added;
+}
+
+bool TrackNotesAudioProcessor::removeTag (const juce::String& tag, bool notifyLocalEditors)
+{
+    bool removed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        removed = document.removeTag (tag);
+    }
+
+    if (removed)
+    {
+        notifyHostStateChanged();
+        if (notifyLocalEditors)
+            triggerAsyncUpdate();
+    }
+    return removed;
+}
+
+juce::String TrackNotesAudioProcessor::addChecklistItem (const juce::String& text, bool notifyLocalEditors)
+{
+    juce::String createdId;
+    {
+        const juce::ScopedLock lock (stateLock);
+        createdId = document.addChecklistItem (text, false);
+    }
+
+    if (createdId.isNotEmpty())
+    {
+        notifyHostStateChanged();
+        if (notifyLocalEditors)
+            triggerAsyncUpdate();
+    }
+    return createdId;
+}
+
+bool TrackNotesAudioProcessor::setChecklistItemChecked (const juce::String& itemId,
+                                                        bool checked,
+                                                        bool notifyLocalEditors)
+{
+    bool changed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        changed = document.setChecklistItemChecked (itemId, checked);
+    }
+
+    if (changed)
+    {
+        notifyHostStateChanged();
+        if (notifyLocalEditors)
+            triggerAsyncUpdate();
+    }
+    return changed;
+}
+
+bool TrackNotesAudioProcessor::toggleChecklistItem (const juce::String& itemId, bool notifyLocalEditors)
+{
+    bool changed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        changed = document.toggleChecklistItem (itemId);
+    }
+
+    if (changed)
+    {
+        notifyHostStateChanged();
+        if (notifyLocalEditors)
+            triggerAsyncUpdate();
+    }
+    return changed;
+}
+
+bool TrackNotesAudioProcessor::removeChecklistItem (const juce::String& itemId, bool notifyLocalEditors)
+{
+    bool removed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        removed = document.removeChecklistItem (itemId);
+    }
+
+    if (removed)
+    {
+        notifyHostStateChanged();
+        if (notifyLocalEditors)
+            triggerAsyncUpdate();
+    }
+    return removed;
+}
+
+void TrackNotesAudioProcessor::applyTemplate (const tracknotes::StudioTemplate& tpl,
+                                              bool replaceExisting,
+                                              bool notifyLocalEditors)
+{
+    {
+        const juce::ScopedLock lock (stateLock);
+        document.applyTemplate (tpl, replaceExisting);
+    }
+
+    notifyHostStateChanged();
+    if (notifyLocalEditors)
+        triggerAsyncUpdate();
 }
 
 tracknotes::CompressedImageResult TrackNotesAudioProcessor::addImageFromFile (const juce::File& file,
@@ -346,6 +502,7 @@ void TrackNotesAudioProcessor::clearDocument()
 void TrackNotesAudioProcessor::notifyHostStateChanged()
 {
     updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    tracknotes::InstanceRegistry::getInstance().notifySessionDataChanged();
 }
 
 void TrackNotesAudioProcessor::addDocumentListener (Listener* listener)

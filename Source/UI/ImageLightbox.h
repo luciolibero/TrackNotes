@@ -18,6 +18,7 @@ public:
     void openWithImages (const std::vector<NoteImage>& images, size_t startIndex);
     void close();
     bool isOpen() const noexcept { return isVisible(); }
+    void refreshLanguage();
 
     void paint (juce::Graphics& g) override;
     void resized() override;

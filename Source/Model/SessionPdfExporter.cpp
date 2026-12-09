@@ -1,4 +1,5 @@
 #include "SessionPdfExporter.h"
+#include "Localization.h"
 
 #include <algorithm>
 #include <cmath>
@@ -326,11 +327,11 @@ juce::String SessionPdfExporter::getContentModeDisplayName (PdfContentMode mode)
 {
     switch (mode)
     {
-        case PdfContentMode::NotesAndImages: return "Note + Immagini";
-        case PdfContentMode::NotesOnly:      return "Solo Note";
-        case PdfContentMode::ImagesOnly:     return "Solo Immagini";
+        case PdfContentMode::NotesAndImages: return tr ("Note + Immagini", "Notes + Images");
+        case PdfContentMode::NotesOnly:      return tr ("Solo Note",       "Notes Only");
+        case PdfContentMode::ImagesOnly:     return tr ("Solo Immagini",   "Images Only");
     }
-    return "Note + Immagini";
+    return tr ("Note + Immagini", "Notes + Images");
 }
 
 bool SessionPdfExporter::exportToPdf (const juce::File& targetFile,
@@ -345,7 +346,7 @@ bool SessionPdfExporter::exportToPdf (const juce::File& targetFile,
     if (! targetFile.replaceWithData (pdfBytes.getData(), pdfBytes.getSize()))
     {
         if (outError != nullptr)
-            *outError = "Impossibile scrivere il file PDF: " + targetFile.getFileName();
+            *outError = tr ("Impossibile scrivere il file PDF: ", "Unable to write PDF file: ") + targetFile.getFileName();
         return false;
     }
 
@@ -418,9 +419,11 @@ juce::MemoryBlock SessionPdfExporter::generatePdfBytes (const std::vector<TrackS
         juce::String sub;
         sub << "CQLab  " << juce::String::fromUTF8 ("\xc2\xb7") << "  " << nowStr
             << "  " << juce::String::fromUTF8 ("\xc2\xb7") << "  "
-            << static_cast<int> (tracks.size()) << (tracks.size() == 1 ? " traccia" : " tracce")
+            << static_cast<int> (tracks.size())
+            << (tracks.size() == 1 ? tr (" traccia", " track") : tr (" tracce", " tracks"))
             << "  " << juce::String::fromUTF8 ("\xc2\xb7") << "  "
-            << static_cast<int> (totalImagesCount) << (totalImagesCount == 1 ? " immagine" : " immagini")
+            << static_cast<int> (totalImagesCount)
+            << (totalImagesCount == 1 ? tr (" immagine", " image") : tr (" immagini", " images"))
             << "  " << juce::String::fromUTF8 ("\xc2\xb7") << "  "
             << getContentModeDisplayName (options.contentMode);
 
@@ -467,35 +470,81 @@ juce::MemoryBlock SessionPdfExporter::generatePdfBytes (const std::vector<TrackS
             }
             p.fillRect (kMarginX, cursorY, 4.5f, headerH);
 
-            const juce::String trackBadge = "#" + juce::String (static_cast<int> (tIdx + 1));
-            const juce::String titleText = trackBadge + "  " + track.getDisplayHeading();
+            // Right summary pill text + optional colored Status badge
+            float rightUsedW = 10.0f;
 
-            p.setFillRgb (0.10f, 0.13f, 0.19f);
-            p.drawText ("F2", 11.5f, kMarginX + 12.0f, cursorY + 18.0f,
-                        truncateToWidth (titleText, kContentW - 130.0f, 11.5f, true));
-
-            // Right summary pill text
             juce::String meta;
             if (doc.notes.trim().isNotEmpty())
-                meta << "Note";
+                meta << tr ("Note", "Notes");
+            if (! doc.checklist.empty())
+            {
+                if (meta.isNotEmpty())
+                    meta << " " << juce::String::fromUTF8 ("\xc2\xb7") << " ";
+                meta << doc.getCompletedChecklistCount() << "/" << static_cast<int> (doc.checklist.size()) << " chk";
+            }
             if (! doc.images.empty())
             {
                 if (meta.isNotEmpty())
                     meta << " " << juce::String::fromUTF8 ("\xc2\xb7") << " ";
                 meta << static_cast<int> (doc.images.size())
-                     << (doc.images.size() == 1 ? " foto" : " foto");
+                     << (doc.images.size() == 1 ? tr (" foto", " photo") : tr (" foto", " photos"));
             }
             if (meta.isEmpty())
-                meta = "Vuota";
+                meta = tr ("Vuota", "Empty");
 
-            const float metaW = estimateStringWidth (meta, 8.5f, false);
+            const float metaW = estimateStringWidth (meta, 8.2f, false);
             p.setFillRgb (0.42f, 0.48f, 0.57f);
-            p.drawText ("F1", 8.5f, kMarginX + kContentW - metaW - 10.0f, cursorY + 17.5f, meta);
+            p.drawText ("F1", 8.2f, kMarginX + kContentW - metaW - rightUsedW, cursorY + 17.5f, meta);
+            rightUsedW += metaW + 10.0f;
 
-            cursorY += headerH + 10.0f;
+            if (doc.status != TrackStatus::None)
+            {
+                const auto statusLabel = getTrackStatusDisplayName (doc.status);
+                const float badgeTextW = estimateStringWidth (statusLabel, 7.8f, true);
+                const float badgeW = badgeTextW + 12.0f;
+                const float badgeH = 15.0f;
+                const float badgeX = kMarginX + kContentW - rightUsedW - badgeW;
+                const float badgeY = cursorY + (headerH - badgeH) * 0.5f;
+                const auto statusCol = getTrackStatusColour (doc.status);
+
+                p.setFillRgb (statusCol.getFloatRed(), statusCol.getFloatGreen(), statusCol.getFloatBlue());
+                p.fillRect (badgeX, badgeY, badgeW, badgeH);
+                p.setFillRgb (1.0f, 1.0f, 1.0f);
+                p.drawText ("F2", 7.8f, badgeX + 6.0f, badgeY + 10.5f, statusLabel);
+                rightUsedW += badgeW + 10.0f;
+            }
+
+            const juce::String trackBadge = "#" + juce::String (static_cast<int> (tIdx + 1));
+            const juce::String titleText = trackBadge + "  " + track.getDisplayHeading();
+
+            p.setFillRgb (0.10f, 0.13f, 0.19f);
+            p.drawText ("F2", 11.5f, kMarginX + 12.0f, cursorY + 18.0f,
+                        truncateToWidth (titleText, std::max (120.0f, kContentW - rightUsedW - 22.0f), 11.5f, true));
+
+            cursorY += headerH + 9.0f;
         }
 
         bool renderedAnythingForTrack = false;
+
+        // 0) Tags line (when notes are included)
+        if (includeNotes && ! doc.tags.isEmpty())
+        {
+            renderedAnythingForTrack = true;
+            ensureSpace (18.0f);
+            juce::String tagLine;
+            for (int ti = 0; ti < doc.tags.size(); ++ti)
+            {
+                if (ti > 0)
+                    tagLine << "   ";
+                tagLine << "#" << doc.tags[ti];
+            }
+
+            auto& p = pages.back();
+            p.setFillRgb (0.24f, 0.45f, 0.85f);
+            p.drawText ("F2", 8.4f, kMarginX + 8.0f, cursorY + 9.0f,
+                        truncateToWidth (tagLine, kContentW - 16.0f, 8.4f, true));
+            cursorY += 16.0f;
+        }
 
         // 1) Text Notes
         if (includeNotes && doc.notes.trim().isNotEmpty())
@@ -523,7 +572,42 @@ juce::MemoryBlock SessionPdfExporter::generatePdfBytes (const std::vector<TrackS
                 cursorY += lineHeight;
             }
 
-            cursorY += 10.0f;
+            cursorY += 8.0f;
+        }
+
+        // 1b) Recall Checklist (when notes are included)
+        if (includeNotes && ! doc.checklist.empty())
+        {
+            renderedAnythingForTrack = true;
+            ensureSpace (22.0f);
+            {
+                auto& p = pages.back();
+                const juce::String chkHeader = "CHECKLIST ("
+                    + juce::String (doc.getCompletedChecklistCount()) + "/"
+                    + juce::String (static_cast<int> (doc.checklist.size())) + ")";
+                p.setFillRgb (0.36f, 0.42f, 0.52f);
+                p.drawText ("F2", 8.2f, kMarginX + 8.0f, cursorY + 9.0f, chkHeader);
+                cursorY += 14.0f;
+            }
+
+            const float fontSize = 9.2f;
+            const float lineHeight = 13.5f;
+            for (const auto& item : doc.checklist)
+            {
+                ensureSpace (lineHeight + 2.0f);
+                auto& p = pages.back();
+                const juce::String prefix = item.checked ? "[x]  " : "[ ]  ";
+                if (item.checked)
+                    p.setFillRgb (0.20f, 0.56f, 0.36f);
+                else
+                    p.setFillRgb (0.16f, 0.19f, 0.25f);
+
+                p.drawText ("F1", fontSize, kMarginX + 12.0f, cursorY + fontSize,
+                            truncateToWidth (prefix + item.text, kContentW - 24.0f, fontSize, false));
+                cursorY += lineHeight;
+            }
+
+            cursorY += 8.0f;
         }
 
         // 2) Embedded Setting Images (direct JPEG /DCTDecode)
@@ -633,11 +717,11 @@ juce::MemoryBlock SessionPdfExporter::generatePdfBytes (const std::vector<TrackS
             ensureSpace (22.0f);
             auto& p = pages.back();
             p.setFillRgb (0.50f, 0.55f, 0.62f);
-            juce::String emptyMsg = "(Nessun contenuto per questa traccia)";
+            juce::String emptyMsg = tr ("(Nessun contenuto per questa traccia)", "(No content for this track)");
             if (options.contentMode == PdfContentMode::NotesOnly)
-                emptyMsg = "(Nessuna nota testuale per questa traccia)";
+                emptyMsg = tr ("(Nessuna nota testuale per questa traccia)", "(No text notes for this track)");
             else if (options.contentMode == PdfContentMode::ImagesOnly)
-                emptyMsg = "(Nessuna immagine allegata per questa traccia)";
+                emptyMsg = tr ("(Nessuna immagine allegata per questa traccia)", "(No attached images for this track)");
             p.drawText ("F3", 9.0f, kMarginX + 8.0f, cursorY + 10.0f, emptyMsg);
             cursorY += 20.0f;
         }
@@ -663,7 +747,7 @@ juce::MemoryBlock SessionPdfExporter::generatePdfBytes (const std::vector<TrackS
         p.drawText ("F1", 8.0f, kMarginX, footerTextY,
                     juce::String::fromUTF8 ("TrackNotes by CQLab  \xc2\xb7  ko-fi.com/lucio54341"));
 
-        const juce::String pageNum = "Pagina " + juce::String (i + 1) + " / " + juce::String (totalPages);
+        const juce::String pageNum = tr ("Pagina ", "Page ") + juce::String (i + 1) + " / " + juce::String (totalPages);
         const float numW = estimateStringWidth (pageNum, 8.0f, false);
         p.drawText ("F1", 8.0f, kPageWidth - kMarginX - numW, footerTextY, pageNum);
     }

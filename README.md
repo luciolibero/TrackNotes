@@ -21,15 +21,22 @@ Tutte le informazioni — titolo, testo e immagini compresse — vengono seriali
 - **Galleria e Lightbox con Zoom**:
   - Drag & drop diretto sul plugin (immagini PNG/JPG/GIF/BMP/TIFF o schede `.tracknotes`) oppure selettore file asincrono, con **correzione automatica dell'orientamento EXIF** per le foto da smartphone.
   - Anteprima a schermo intero con zoom fino a 500% (rotella mouse / doppio clic), pan tramite trascinamento, **rotazione 90° (`Ruota`)**, didascalie editabili, riordinamento, eliminazione e **Salva JPG** per estrarre una singola immagine su disco.
-- **Esportazione PDF di tutta la sessione DAW (traccia per traccia)**:
+- **Template da studio rapidi & Template personalizzati (`v1.3.0`)**:
+  - 6 template integrati pronti per la sala (*Batteria / Live Room, Chitarra / Ampli & Cab, Basso / Ampli + DI, Voce / Vocal Chain, Synth / Outboard Rack, Note di Mix*).
+  - Funzione **`Salva scheda corrente come mio template...`** (`.tnplate` salvati localmente sul computer e condivisi tra tutte le tue DAW e progetti futuri).
+- **Stato traccia, Tag rapidi & Checklist recall interattiva (`v1.3.0`)**:
+  - Badge **Stato** per ogni traccia (*Da registrare, In corso, Da rifare, OK*), **Tag rapidi** cliccabili (es. `#Batteria`, `#Outboard`, `#Overdub`) e **Checklist di recall** spuntabile con avanzamento (`2/4`) — tutto salvato nel progetto DAW e incluso nel PDF.
+- **Panoramica Live Sessione (`Sessione (N)`, `v1.3.0`)**:
+  - Switch superiore **`Traccia | Sessione (N)`** per vedere, cercare, filtrare per stato/tag, spuntare checklist, aprire le foto nel Lightbox e **modificare in tempo reale** qualsiasi istanza TrackNotes caricata nella DAW da un'unica finestra.
+- **Esportazione PDF di tutta la sessione DAW (completo o filtrato)**:
   - Rileva automaticamente tutte le istanze di **TrackNotes** caricate nella sessione della DAW (con nome e colore traccia forniti dalla DAW) e mostra il contatore in tempo reale nella barra inferiore.
-  - Dal menu **Esporta** genera un **PDF A4 multipagina** pronto per stampa o archivio con scelta tra **Note + Immagini**, **Solo Note** o **Solo Immagini** (per tutta la sessione oppure per la singola traccia).
+  - Genera un **PDF A4 multipagina** pronto per stampa o archivio con stato traccia, tag, checklist, note e foto — per tutta la sessione, solo per le tracce filtrate (es. *solo Da rifare*) oppure per la singola traccia, in modalità **Note + Immagini**, **Solo Note** o **Solo Immagini**.
   - *(Nota: rileva tutte le istanze caricate nello stesso processo host della DAW — comportamento standard su Pro Tools, Logic Pro, Cubase, Ableton Live, Studio One, FL Studio e Reaper predefinito.)*
 - **Esportazione e importazione tra progetti (`.tracknotes`)**:
-  - Esporta una scheda completa (note + immagini) in un singolo file `.tracknotes`.
+  - Esporta una scheda completa (note, stato, tag, checklist + immagini) in un singolo file `.tracknotes`.
   - Importa in un'altra traccia o in un'altra DAW scegliendo se **sostituire** la scheda corrente oppure **unire** note e immagini.
-- **Guida rapida integrata (`?`) e supporto Ko-fi**:
-  - Pulsante **`?`** nella barra superiore con guida sintetica all'utilizzo e link diretto a [Ko-fi (`ko-fi.com/lucio54341`)](https://ko-fi.com/lucio54341).
+- **Interfaccia bilingue `IT / EN`, Guida rapida (`?`) e supporto Ko-fi**:
+  - Selettore lingua **`IT / EN`** in alto (salvato nelle preferenze locali) e pulsante **`?`** con guida rapida e link diretto a [Ko-fi (`ko-fi.com/lucio54341`)](https://ko-fi.com/lucio54341).
 
 ---
 

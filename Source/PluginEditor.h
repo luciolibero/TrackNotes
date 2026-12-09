@@ -1,10 +1,14 @@
 #pragma once
 
+#include "Model/Localization.h"
 #include "PluginProcessor.h"
+#include "UI/ChecklistPanel.h"
 #include "UI/HelpOverlay.h"
 #include "UI/ImageGalleryComponent.h"
 #include "UI/ImageLightbox.h"
+#include "UI/SessionOverviewComponent.h"
 #include "UI/SettingsBar.h"
+#include "UI/TagBarComponent.h"
 #include "UI/Theme.h"
 
 #include <memory>
@@ -13,6 +17,7 @@ class TrackNotesAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                              public juce::FileDragAndDropTarget,
                                              private TrackNotesAudioProcessor::Listener,
                                              private tracknotes::InstanceRegistry::Listener,
+                                             private tracknotes::Localization::Listener,
                                              private juce::Timer
 {
 public:
@@ -24,6 +29,8 @@ public:
     void resized() override;
 
     void showHelpOverlay();
+    void setSessionViewActive (bool active);
+    bool isSessionViewActive() const noexcept { return sessionViewActive; }
 
     // FileDragAndDropTarget
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
@@ -34,16 +41,26 @@ public:
 private:
     void documentChangedFromHost() override;
     void instanceCountChanged (size_t totalInstances) override;
+    void sessionDataChanged() override;
+    void languageChanged (tracknotes::Language newLanguage) override;
     void timerCallback() override;
 
     void syncFromProcessor();
+    void refreshAllLanguageStrings();
     void updateStatusBar();
     void showStatusMessage (const juce::String& message, bool isError = false);
+
+    void showTemplateMenu();
+    void promptSaveCustomTemplate();
+    void applyTemplateWithMode (const tracknotes::StudioTemplate& tpl, bool replaceExisting);
 
     void openAddImageChooser();
     void handleDroppedOrSelectedFiles (const juce::Array<juce::File>& files);
     void openExportCardChooser();
     void openExportPdfChooser (bool wholeSession, tracknotes::PdfContentMode mode);
+    void openExportCustomTracksPdfChooser (const std::vector<tracknotes::TrackSnapshot>& tracksToExport,
+                                           tracknotes::PdfContentMode mode,
+                                           const juce::String& titleSuffix);
     void openImportChooser (bool mergeWithExisting);
     void openSaveImageCopyChooser (const tracknotes::NoteImage& image);
     void recompressExistingImages();
@@ -57,14 +74,26 @@ private:
 
     tracknotes::SettingsBar settingsBar;
 
+    // Track View controls
     juce::Label notesHeaderLabel;
-    juce::TextButton clearNotesButton { "Svuota" };
+    juce::TextButton templateButton;
+    juce::TextButton clearNotesButton;
+    juce::ComboBox statusSelector;
+    tracknotes::TagBarComponent tagBar;
     juce::TextEditor notesEditor;
+    tracknotes::ChecklistPanel checklistPanel;
 
     tracknotes::ImageGalleryComponent gallery;
+
+    // Session Overview View
+    tracknotes::SessionOverviewComponent sessionOverview;
+    bool sessionViewActive = false;
+
+    // Overlays
     tracknotes::ImageLightbox lightbox;
     tracknotes::HelpOverlay helpOverlay;
 
+    // Status bar
     juce::Label brandLabel;
     juce::Label statusMessageLabel;
     juce::Label footprintLabel;

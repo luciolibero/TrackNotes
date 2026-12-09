@@ -1,4 +1,5 @@
 #include "NoteDocument.h"
+#include "StudioTemplates.h"
 
 #include <juce_data_structures/juce_data_structures.h>
 
@@ -16,6 +17,14 @@ namespace
     const juce::Identifier kTitleProp ("title");
     const juce::Identifier kNotesProp ("notes");
     const juce::Identifier kPresetProp ("compressionPreset");
+    const juce::Identifier kStatusProp ("trackStatus");
+    const juce::Identifier kTagsNode ("Tags");
+    const juce::Identifier kTagNode ("Tag");
+    const juce::Identifier kTagValueProp ("value");
+    const juce::Identifier kChecklistNode ("Checklist");
+    const juce::Identifier kChecklistItemNode ("Item");
+    const juce::Identifier kChecklistTextProp ("text");
+    const juce::Identifier kChecklistCheckedProp ("checked");
     const juce::Identifier kImagesNode ("Images");
     const juce::Identifier kImageNode ("Image");
     const juce::Identifier kIdProp ("id");
@@ -31,6 +40,9 @@ void NoteDocument::clear()
     title.clear();
     notes.clear();
     compressionPreset = CompressionPreset::Balanced;
+    status = TrackStatus::None;
+    tags.clear();
+    checklist.clear();
     images.clear();
 }
 
@@ -44,12 +56,160 @@ size_t NoteDocument::getTotalImageBytes() const noexcept
 
 size_t NoteDocument::getEstimatedStateBytes() const noexcept
 {
-    size_t total = 64;
+    size_t total = 96;
     total += title.getNumBytesAsUTF8();
     total += notes.getNumBytesAsUTF8();
+    for (const auto& tag : tags)
+        total += 16 + tag.getNumBytesAsUTF8();
+    for (const auto& item : checklist)
+        total += 32 + item.text.getNumBytesAsUTF8();
     for (const auto& img : images)
         total += 64 + img.caption.getNumBytesAsUTF8() + img.getByteSize();
     return total;
+}
+
+bool NoteDocument::hasAnyMetadataOrContent() const noexcept
+{
+    return title.trim().isNotEmpty()
+        || notes.trim().isNotEmpty()
+        || status != TrackStatus::None
+        || ! tags.isEmpty()
+        || ! checklist.empty()
+        || ! images.empty();
+}
+
+bool NoteDocument::addTag (const juce::String& rawTag)
+{
+    auto clean = rawTag.trim();
+    if (clean.startsWithChar ('#'))
+        clean = clean.substring (1).trim();
+
+    if (clean.isEmpty())
+        return false;
+
+    for (const auto& existing : tags)
+        if (existing.equalsIgnoreCase (clean))
+            return false;
+
+    tags.add (clean);
+    return true;
+}
+
+bool NoteDocument::removeTag (const juce::String& tag)
+{
+    for (int i = 0; i < tags.size(); ++i)
+    {
+        if (tags[i].equalsIgnoreCase (tag))
+        {
+            tags.remove (i);
+            return true;
+        }
+    }
+    return false;
+}
+
+juce::String NoteDocument::addChecklistItem (const juce::String& text, bool checked)
+{
+    const auto clean = text.trim();
+    if (clean.isEmpty())
+        return {};
+
+    ChecklistItem item;
+    item.id = juce::Uuid().toString();
+    item.text = clean;
+    item.checked = checked;
+    const auto id = item.id;
+    checklist.push_back (std::move (item));
+    return id;
+}
+
+bool NoteDocument::toggleChecklistItem (const juce::String& itemId)
+{
+    for (auto& item : checklist)
+    {
+        if (item.id == itemId)
+        {
+            item.checked = ! item.checked;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool NoteDocument::setChecklistItemChecked (const juce::String& itemId, bool checked)
+{
+    for (auto& item : checklist)
+    {
+        if (item.id == itemId)
+        {
+            if (item.checked == checked)
+                return false;
+            item.checked = checked;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool NoteDocument::removeChecklistItem (const juce::String& itemId)
+{
+    auto it = std::remove_if (checklist.begin(), checklist.end(),
+                              [&] (const ChecklistItem& item) { return item.id == itemId; });
+    if (it == checklist.end())
+        return false;
+
+    checklist.erase (it, checklist.end());
+    return true;
+}
+
+int NoteDocument::getCompletedChecklistCount() const noexcept
+{
+    int done = 0;
+    for (const auto& item : checklist)
+        if (item.checked)
+            ++done;
+    return done;
+}
+
+void NoteDocument::applyTemplate (const StudioTemplate& tpl, bool replaceExisting)
+{
+    if (replaceExisting)
+    {
+        notes = tpl.notes;
+        tags.clear();
+        checklist.clear();
+    }
+    else
+    {
+        if (tpl.notes.trim().isNotEmpty())
+        {
+            if (notes.trim().isNotEmpty())
+                notes << "\n\n";
+            notes << tpl.notes;
+        }
+    }
+
+    for (const auto& t : tpl.tags)
+        addTag (t);
+
+    for (const auto& itemText : tpl.checklistItems)
+    {
+        const auto clean = itemText.trim();
+        if (clean.isEmpty())
+            continue;
+
+        bool duplicate = false;
+        for (const auto& existing : checklist)
+        {
+            if (existing.text.equalsIgnoreCase (clean))
+            {
+                duplicate = true;
+                break;
+            }
+        }
+        if (! duplicate)
+            addChecklistItem (clean, false);
+    }
 }
 
 NoteImage* NoteDocument::findImageById (const juce::String& imageId) noexcept
@@ -131,6 +291,9 @@ void NoteDocument::mergeFrom (const NoteDocument& other)
     if (title.trim().isEmpty() && other.title.trim().isNotEmpty())
         title = other.title;
 
+    if (status == TrackStatus::None && other.status != TrackStatus::None)
+        status = other.status;
+
     if (other.notes.trim().isNotEmpty())
     {
         if (notes.trim().isNotEmpty())
@@ -140,6 +303,24 @@ void NoteDocument::mergeFrom (const NoteDocument& other)
                 notes << "[" << other.title.trim() << "]\n";
         }
         notes << other.notes;
+    }
+
+    for (const auto& t : other.tags)
+        addTag (t);
+
+    for (const auto& item : other.checklist)
+    {
+        bool duplicate = false;
+        for (const auto& existing : checklist)
+        {
+            if (existing.text.equalsIgnoreCase (item.text))
+            {
+                duplicate = true;
+                break;
+            }
+        }
+        if (! duplicate)
+            addChecklistItem (item.text, item.checked);
     }
 
     for (const auto& srcImg : other.images)
@@ -157,6 +338,37 @@ juce::MemoryBlock NoteDocument::serializeToMemoryBlock() const
     root.setProperty (kTitleProp, title, nullptr);
     root.setProperty (kNotesProp, notes, nullptr);
     root.setProperty (kPresetProp, static_cast<int> (compressionPreset), nullptr);
+    root.setProperty (kStatusProp, static_cast<int> (status), nullptr);
+
+    if (! tags.isEmpty())
+    {
+        juce::ValueTree tagsTree (kTagsNode);
+        for (const auto& tag : tags)
+        {
+            if (tag.trim().isEmpty())
+                continue;
+            juce::ValueTree node (kTagNode);
+            node.setProperty (kTagValueProp, tag.trim(), nullptr);
+            tagsTree.appendChild (node, nullptr);
+        }
+        root.appendChild (tagsTree, nullptr);
+    }
+
+    if (! checklist.empty())
+    {
+        juce::ValueTree checklistTree (kChecklistNode);
+        for (const auto& item : checklist)
+        {
+            if (item.text.trim().isEmpty())
+                continue;
+            juce::ValueTree node (kChecklistItemNode);
+            node.setProperty (kIdProp, item.id.isNotEmpty() ? item.id : juce::Uuid().toString(), nullptr);
+            node.setProperty (kChecklistTextProp, item.text, nullptr);
+            node.setProperty (kChecklistCheckedProp, item.checked, nullptr);
+            checklistTree.appendChild (node, nullptr);
+        }
+        root.appendChild (checklistTree, nullptr);
+    }
 
     juce::ValueTree imagesTree (kImagesNode);
     for (const auto& img : images)
@@ -212,6 +424,42 @@ bool NoteDocument::deserializeFromMemoryBlock (const void* data, int sizeInBytes
     parsed.notes = root.getProperty (kNotesProp, juce::String()).toString();
     parsed.compressionPreset = CompressionSettings::clampPreset (
         static_cast<int> (root.getProperty (kPresetProp, static_cast<int> (CompressionPreset::Balanced))));
+    parsed.status = clampTrackStatus (
+        static_cast<int> (root.getProperty (kStatusProp, static_cast<int> (TrackStatus::None))));
+
+    auto tagsTree = root.getChildWithName (kTagsNode);
+    if (tagsTree.isValid())
+    {
+        for (int i = 0; i < tagsTree.getNumChildren(); ++i)
+        {
+            auto node = tagsTree.getChild (i);
+            if (node.hasType (kTagNode))
+                parsed.addTag (node.getProperty (kTagValueProp, juce::String()).toString());
+        }
+    }
+
+    auto checklistTree = root.getChildWithName (kChecklistNode);
+    if (checklistTree.isValid())
+    {
+        for (int i = 0; i < checklistTree.getNumChildren(); ++i)
+        {
+            auto node = checklistTree.getChild (i);
+            if (! node.hasType (kChecklistItemNode))
+                continue;
+
+            const auto text = node.getProperty (kChecklistTextProp, juce::String()).toString().trim();
+            if (text.isEmpty())
+                continue;
+
+            ChecklistItem item;
+            item.id = node.getProperty (kIdProp, juce::Uuid().toString()).toString();
+            if (item.id.isEmpty())
+                item.id = juce::Uuid().toString();
+            item.text = text;
+            item.checked = static_cast<bool> (node.getProperty (kChecklistCheckedProp, false));
+            parsed.checklist.push_back (std::move (item));
+        }
+    }
 
     auto imagesTree = root.getChildWithName (kImagesNode);
     if (imagesTree.isValid())

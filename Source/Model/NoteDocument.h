@@ -1,12 +1,66 @@
 #pragma once
 
 #include "ImageCompressor.h"
+#include "Localization.h"
 #include "NoteImage.h"
+
+#include <juce_graphics/juce_graphics.h>
 
 #include <vector>
 
 namespace tracknotes
 {
+
+enum class TrackStatus : int
+{
+    None       = 0,
+    ToRecord   = 1,
+    InProgress = 2,
+    Redo       = 3,
+    Done       = 4
+};
+
+inline TrackStatus clampTrackStatus (int value) noexcept
+{
+    if (value < 0 || value > static_cast<int> (TrackStatus::Done))
+        return TrackStatus::None;
+    return static_cast<TrackStatus> (value);
+}
+
+inline juce::String getTrackStatusDisplayName (TrackStatus status, Language lang = Localization::getInstance().getLanguage())
+{
+    switch (status)
+    {
+        case TrackStatus::ToRecord:   return trLang (lang, "Da registrare", "To Record");
+        case TrackStatus::InProgress: return trLang (lang, "In corso",      "In Progress");
+        case TrackStatus::Redo:       return trLang (lang, "Da rifare",     "Redo / Fix");
+        case TrackStatus::Done:       return trLang (lang, "OK",            "Done");
+        case TrackStatus::None:
+        default:                      return trLang (lang, "Nessuno",       "None");
+    }
+}
+
+inline juce::Colour getTrackStatusColour (TrackStatus status) noexcept
+{
+    switch (status)
+    {
+        case TrackStatus::ToRecord:   return juce::Colour (0xff8c6bf0); // purple
+        case TrackStatus::InProgress: return juce::Colour (0xff4e8df5); // blue
+        case TrackStatus::Redo:       return juce::Colour (0xffe06b50); // warm red-orange
+        case TrackStatus::Done:       return juce::Colour (0xff3db87a); // emerald green
+        case TrackStatus::None:
+        default:                      return juce::Colour (0xff677084); // muted slate
+    }
+}
+
+struct ChecklistItem
+{
+    juce::String id;
+    juce::String text;
+    bool checked = false;
+};
+
+struct StudioTemplate;
 
 class NoteDocument
 {
@@ -17,6 +71,9 @@ public:
     juce::String title;
     juce::String notes;
     CompressionPreset compressionPreset = CompressionPreset::Balanced;
+    TrackStatus status = TrackStatus::None;
+    juce::StringArray tags;
+    std::vector<ChecklistItem> checklist;
     std::vector<NoteImage> images;
 
     void clear();
@@ -24,6 +81,23 @@ public:
     size_t getTotalImageBytes() const noexcept;
     size_t getEstimatedStateBytes() const noexcept;
 
+    bool hasAnyMetadataOrContent() const noexcept;
+
+    // Tags helpers
+    bool addTag (const juce::String& rawTag);
+    bool removeTag (const juce::String& tag);
+
+    // Checklist helpers
+    juce::String addChecklistItem (const juce::String& text, bool checked = false);
+    bool toggleChecklistItem (const juce::String& itemId);
+    bool setChecklistItemChecked (const juce::String& itemId, bool checked);
+    bool removeChecklistItem (const juce::String& itemId);
+    int getCompletedChecklistCount() const noexcept;
+
+    // Template application
+    void applyTemplate (const StudioTemplate& tpl, bool replaceExisting);
+
+    // Image helpers
     NoteImage* findImageById (const juce::String& imageId) noexcept;
     const NoteImage* findImageById (const juce::String& imageId) const noexcept;
     bool removeImageById (const juce::String& imageId);

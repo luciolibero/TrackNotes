@@ -1,6 +1,7 @@
 #include "ImageLightbox.h"
 #include "Theme.h"
 #include "../Model/ImageCompressor.h"
+#include "../Model/Localization.h"
 
 #include <algorithm>
 
@@ -120,6 +121,31 @@ ImageLightbox::ImageLightbox()
         }
     };
     addAndMakeVisible (nextButton);
+
+    refreshLanguage();
+}
+
+void ImageLightbox::refreshLanguage()
+{
+    captionEditor.setTextToShowWhenEmpty (tr ("Aggiungi didascalia (es. Settaggi compressore 1176)...",
+                                              "Add caption (e.g. 1176 compressor settings)..."),
+                                          theme::textMuted);
+    zoomOutButton.setTooltip (tr ("Riduci zoom", "Zoom out"));
+    zoomResetButton.setTooltip (tr ("Adatta alla finestra", "Fit to window"));
+    zoomInButton.setTooltip (tr ("Aumenta zoom", "Zoom in"));
+    rotateButton.setButtonText (tr ("Ruota", "Rotate"));
+    rotateButton.setTooltip (tr ("Ruota l'immagine di 90 gradi in senso orario",
+                                 "Rotate image 90 degrees clockwise"));
+    saveCopyButton.setButtonText (tr ("Salva JPG", "Save JPG"));
+    saveCopyButton.setTooltip (tr ("Salva una copia JPEG di questa immagine su disco",
+                                   "Save a JPEG copy of this image to disk"));
+    deleteButton.setButtonText (tr ("Elimina", "Delete"));
+    deleteButton.setTooltip (tr ("Rimuovi questa immagine dalla scheda della traccia",
+                                 "Remove this image from this track card"));
+    closeButton.setTooltip (tr ("Chiudi anteprima (Esc)", "Close preview (Esc)"));
+    prevButton.setTooltip (tr ("Immagine precedente", "Previous image"));
+    nextButton.setTooltip (tr ("Immagine successiva", "Next image"));
+    captionEditor.repaint();
 }
 
 void ImageLightbox::openWithImages (const std::vector<NoteImage>& images, size_t startIndex)

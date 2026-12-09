@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TrackNotes VERSION 1.2.1 LANGUAGES C CXX)
+project(TrackNotes VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -56,21 +56,31 @@ set(TRACKNOTES_SOURCES
     Source/Model/ImageCompressor.cpp
     Source/Model/InstanceRegistry.h
     Source/Model/InstanceRegistry.cpp
+    Source/Model/Localization.h
+    Source/Model/Localization.cpp
     Source/Model/NoteImage.h
     Source/Model/NoteDocument.h
     Source/Model/NoteDocument.cpp
     Source/Model/SessionPdfExporter.h
     Source/Model/SessionPdfExporter.cpp
+    Source/Model/StudioTemplates.h
+    Source/Model/StudioTemplates.cpp
     Source/PluginProcessor.h
     Source/PluginProcessor.cpp
     Source/PluginEditor.h
     Source/PluginEditor.cpp
     Source/UI/Theme.h
     Source/UI/Theme.cpp
+    Source/UI/ChecklistPanel.h
+    Source/UI/ChecklistPanel.cpp
     Source/UI/HelpOverlay.h
     Source/UI/HelpOverlay.cpp
+    Source/UI/SessionOverviewComponent.h
+    Source/UI/SessionOverviewComponent.cpp
     Source/UI/SettingsBar.h
     Source/UI/SettingsBar.cpp
+    Source/UI/TagBarComponent.h
+    Source/UI/TagBarComponent.cpp
     Source/UI/ImageLightbox.h
     Source/UI/ImageLightbox.cpp
     Source/UI/ImageGalleryComponent.h

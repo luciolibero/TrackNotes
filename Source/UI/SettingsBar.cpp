@@ -1,4 +1,5 @@
 #include "SettingsBar.h"
+#include "../Model/Localization.h"
 #include "Theme.h"
 
 namespace tracknotes
@@ -6,11 +7,31 @@ namespace tracknotes
 
 SettingsBar::SettingsBar()
 {
+    trackViewButton.onClick = [this]
+    {
+        if (isSessionView)
+        {
+            setSessionViewActive (false);
+            if (onViewModeChanged)
+                onViewModeChanged (false);
+        }
+    };
+    addAndMakeVisible (trackViewButton);
+
+    sessionViewButton.onClick = [this]
+    {
+        if (! isSessionView)
+        {
+            setSessionViewActive (true);
+            if (onViewModeChanged)
+                onViewModeChanged (true);
+        }
+    };
+    addAndMakeVisible (sessionViewButton);
+
     titleEditor.setMultiLine (false);
     titleEditor.setReturnKeyStartsNewLine (false);
-    titleEditor.setFont (juce::Font (juce::FontOptions (15.0f, juce::Font::bold)));
-    titleEditor.setTextToShowWhenEmpty ("Titolo traccia o setup (es. Voce Lead - U87 -> 1073 -> 1176)...",
-                                        theme::textMuted);
+    titleEditor.setFont (juce::Font (juce::FontOptions (14.5f, juce::Font::bold)));
     titleEditor.setIndents (10, 6);
     titleEditor.onTextChange = [this]
     {
@@ -19,11 +40,6 @@ SettingsBar::SettingsBar()
     };
     addAndMakeVisible (titleEditor);
 
-    presetSelector.addItem (CompressionSettings::getPresetDisplayName (CompressionPreset::Compact), 1);
-    presetSelector.addItem (CompressionSettings::getPresetDisplayName (CompressionPreset::Balanced), 2);
-    presetSelector.addItem (CompressionSettings::getPresetDisplayName (CompressionPreset::High), 3);
-    presetSelector.setSelectedId (2, juce::dontSendNotification);
-    presetSelector.setTooltip ("Qualita' e ridimensionamento automatico delle immagini salvate nella DAW");
     presetSelector.onChange = [this]
     {
         if (onPresetChanged)
@@ -34,7 +50,6 @@ SettingsBar::SettingsBar()
     };
     addAndMakeVisible (presetSelector);
 
-    recompressButton.setTooltip ("Applica il preset di compressione a tutte le immagini gia' presenti");
     recompressButton.onClick = [this]
     {
         if (onRecompressClicked)
@@ -42,21 +57,97 @@ SettingsBar::SettingsBar()
     };
     addAndMakeVisible (recompressButton);
 
-    exportButton.setTooltip ("Esporta questa scheda (.tracknotes) oppure genera un PDF di tutta la sessione DAW");
     exportButton.onClick = [this] { showExportMenu(); };
     addAndMakeVisible (exportButton);
 
-    importButton.setTooltip ("Importa una scheda .tracknotes da un altro progetto");
     importButton.onClick = [this] { showImportMenu(); };
     addAndMakeVisible (importButton);
 
-    helpButton.setTooltip ("Guida rapida all'utilizzo e supporto Ko-fi");
+    langButton.onClick = [this]
+    {
+        if (onLanguageToggleClicked)
+            onLanguageToggleClicked();
+    };
+    addAndMakeVisible (langButton);
+
     helpButton.onClick = [this]
     {
         if (onHelpClicked)
             onHelpClicked();
     };
     addAndMakeVisible (helpButton);
+
+    refreshLanguage();
+    updateViewButtonStyles();
+}
+
+void SettingsBar::refreshLanguage()
+{
+    trackViewButton.setButtonText (tr ("Traccia", "Track"));
+    trackViewButton.setTooltip (tr ("Vista scheda della traccia corrente", "Current track notes & photos"));
+
+    setSessionInstanceCount (cachedInstanceCount);
+    sessionViewButton.setTooltip (tr ("Panoramica live di tutte le istanze TrackNotes nella DAW",
+                                      "Live overview of all TrackNotes instances in the DAW session"));
+
+    const int prevPreset = presetSelector.getSelectedId();
+    presetSelector.clear (juce::dontSendNotification);
+    presetSelector.addItem (tr ("Compatto (1024px)",   "Compact (1024px)"),  1);
+    presetSelector.addItem (tr ("Bilanciato (1600px)", "Balanced (1600px)"), 2);
+    presetSelector.addItem (tr ("Alta (2400px)",       "High (2400px)"),     3);
+    presetSelector.setSelectedId (prevPreset > 0 ? prevPreset : 2, juce::dontSendNotification);
+    presetSelector.setTooltip (tr ("Qualita' e ridimensionamento automatico delle immagini salvate nella DAW",
+                                   "Automatic quality and resizing for images stored inside the DAW project"));
+
+    recompressButton.setButtonText (tr ("Ricomp.", "Recomp."));
+    recompressButton.setTooltip (tr ("Applica il preset di compressione a tutte le immagini gia' presenti",
+                                     "Apply the compression preset to all existing images"));
+
+    exportButton.setButtonText (tr ("Esporta", "Export"));
+    exportButton.setTooltip (tr ("Esporta questa scheda (.tracknotes) oppure genera un PDF di tutta la sessione DAW",
+                                 "Export this card (.tracknotes) or generate a full DAW session PDF"));
+
+    importButton.setButtonText (tr ("Importa", "Import"));
+    importButton.setTooltip (tr ("Importa una scheda .tracknotes da un altro progetto",
+                                 "Import a .tracknotes card from another project"));
+
+    langButton.setButtonText (Localization::getInstance().isEnglish() ? "EN" : "IT");
+    langButton.setTooltip (tr ("Cambia lingua interfaccia (Italiano / English)",
+                               "Switch interface language (Italiano / English)"));
+
+    helpButton.setTooltip (tr ("Guida rapida all'utilizzo e supporto Ko-fi",
+                               "Quick guide & Ko-fi support"));
+}
+
+void SettingsBar::setSessionInstanceCount (size_t count)
+{
+    cachedInstanceCount = std::max<size_t> (1, count);
+    sessionViewButton.setButtonText (tr ("Sessione (", "Session (")
+                                     + juce::String (static_cast<int> (cachedInstanceCount)) + ")");
+}
+
+void SettingsBar::setSessionViewActive (bool sessionViewActive)
+{
+    isSessionView = sessionViewActive;
+    updateViewButtonStyles();
+    titleEditor.setVisible (! isSessionView);
+    presetSelector.setVisible (! isSessionView);
+    recompressButton.setVisible (! isSessionView);
+    resized();
+    repaint();
+}
+
+void SettingsBar::updateViewButtonStyles()
+{
+    trackViewButton.setColour (juce::TextButton::buttonColourId,
+                               isSessionView ? theme::bgCard : theme::accent);
+    trackViewButton.setColour (juce::TextButton::textColourOffId,
+                               isSessionView ? theme::textSecondary : juce::Colours::white);
+
+    sessionViewButton.setColour (juce::TextButton::buttonColourId,
+                                 isSessionView ? theme::accent : theme::bgCard);
+    sessionViewButton.setColour (juce::TextButton::textColourOffId,
+                                 isSessionView ? juce::Colours::white : theme::textSecondary);
 }
 
 void SettingsBar::paint (juce::Graphics& g)
@@ -74,32 +165,57 @@ void SettingsBar::paint (juce::Graphics& g)
     g.setColour (juce::Colours::white);
     g.setFont (juce::Font (juce::FontOptions (13.5f, juce::Font::bold)));
     g.drawText ("TN", badgeArea, juce::Justification::centred, false);
+
+    if (isSessionView)
+    {
+        auto titleArea = getLocalBounds().withTrimmedLeft (230).withTrimmedRight (240);
+        g.setColour (theme::textPrimary);
+        g.setFont (juce::Font (juce::FontOptions (14.0f, juce::Font::bold)));
+        g.drawFittedText (tr ("Panoramica Live Sessione DAW — modifica, filtra ed esporta",
+                              "Live DAW Session Overview — edit, filter & export"),
+                          titleArea, juce::Justification::centredLeft, 1);
+    }
 }
 
 void SettingsBar::resized()
 {
     auto area = getLocalBounds().reduced (12, 10);
-    area.removeFromLeft (44); // space for TN badge
+    area.removeFromLeft (42); // space for TN badge
 
-    const int gap = 8;
+    const int gap = 6;
 
-    auto helpArea = area.removeFromRight (32);
+    // View mode toggle tabs
+    trackViewButton.setBounds (area.removeFromLeft (64));
+    area.removeFromLeft (4);
+    sessionViewButton.setBounds (area.removeFromLeft (94));
+    area.removeFromLeft (gap + 2);
+
+    // Right controls
+    auto helpArea = area.removeFromRight (30);
     area.removeFromRight (gap);
-    auto importArea = area.removeFromRight (70);
+    auto langArea = area.removeFromRight (34);
     area.removeFromRight (gap);
-    auto exportArea = area.removeFromRight (70);
+    auto importArea = area.removeFromRight (64);
+    area.removeFromRight (gap);
+    auto exportArea = area.removeFromRight (64);
     area.removeFromRight (gap + 2);
-    auto recompArea = area.removeFromRight (66);
-    area.removeFromRight (gap);
-    auto presetArea = area.removeFromRight (146);
-    area.removeFromRight (gap + 2);
 
-    titleEditor.setBounds (area);
-    presetSelector.setBounds (presetArea);
-    recompressButton.setBounds (recompArea);
-    exportButton.setBounds (exportArea);
-    importButton.setBounds (importArea);
     helpButton.setBounds (helpArea);
+    langButton.setBounds (langArea);
+    importButton.setBounds (importArea);
+    exportButton.setBounds (exportArea);
+
+    if (! isSessionView)
+    {
+        auto recompArea = area.removeFromRight (62);
+        area.removeFromRight (gap);
+        auto presetArea = area.removeFromRight (138);
+        area.removeFromRight (gap);
+
+        recompressButton.setBounds (recompArea);
+        presetSelector.setBounds (presetArea);
+        titleEditor.setBounds (area);
+    }
 }
 
 void SettingsBar::setTitleText (const juce::String& title, bool sendNotification)
@@ -136,17 +252,17 @@ void SettingsBar::showExportMenu()
 {
     const size_t count = getSessionInstanceCount ? std::max<size_t> (1, getSessionInstanceCount()) : 1;
     const juce::String countLabel = " (" + juce::String (static_cast<int> (count))
-                                    + (count == 1 ? " traccia)" : " tracce)");
+                                    + (count == 1 ? tr (" traccia)", " track)") : tr (" tracce)", " tracks)"));
 
     juce::PopupMenu menu;
-    menu.addSectionHeader ("PDF Sessione DAW" + countLabel);
-    menu.addItem (10, "Esporta PDF Sessione - Note + Immagini...");
-    menu.addItem (11, "Esporta PDF Sessione - Solo Note...");
-    menu.addItem (12, "Esporta PDF Sessione - Solo Immagini...");
+    menu.addSectionHeader (tr ("PDF Sessione DAW", "DAW Session PDF") + countLabel);
+    menu.addItem (10, tr ("Esporta PDF Sessione - Note + Immagini...", "Export Session PDF - Notes + Images..."));
+    menu.addItem (11, tr ("Esporta PDF Sessione - Solo Note...",       "Export Session PDF - Notes Only..."));
+    menu.addItem (12, tr ("Esporta PDF Sessione - Solo Immagini...",   "Export Session PDF - Images Only..."));
     menu.addSeparator();
-    menu.addSectionHeader ("Solo questa traccia");
-    menu.addItem (20, "Esporta PDF traccia corrente (Note + Immagini)...");
-    menu.addItem (1,  "Esporta scheda riutilizzabile (.tracknotes)...");
+    menu.addSectionHeader (tr ("Solo questa traccia", "Current track only"));
+    menu.addItem (20, tr ("Esporta PDF traccia corrente (Note + Immagini)...", "Export current track PDF (Notes + Images)..."));
+    menu.addItem (1,  tr ("Esporta scheda riutilizzabile (.tracknotes)...",    "Export reusable card (.tracknotes)..."));
 
     juce::Component::SafePointer<SettingsBar> safeThis (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&exportButton),
@@ -171,8 +287,8 @@ void SettingsBar::showExportMenu()
 void SettingsBar::showImportMenu()
 {
     juce::PopupMenu menu;
-    menu.addItem (1, "Sostituisci scheda corrente...");
-    menu.addItem (2, "Unisci a note e immagini correnti...");
+    menu.addItem (1, tr ("Sostituisci scheda corrente...",         "Replace current card..."));
+    menu.addItem (2, tr ("Unisci a note e immagini correnti...",  "Merge into current notes & images..."));
 
     juce::Component::SafePointer<SettingsBar> safeThis (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&importButton),
