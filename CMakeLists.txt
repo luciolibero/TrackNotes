@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TrackNotes VERSION 1.4.0 LANGUAGES C CXX)
+project(TrackNotes VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,14 +8,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Optional configuration flags
 set(AAX_SDK_PATH "" CACHE PATH "Optional custom path to Avid AAX SDK (defaults to JUCE 8 bundled AAX SDK on macOS/Windows)")
-set(JUCE_DIR "" CACHE PATH "Optional path to a local JUCE checkout (skips FetchContent download)")
-option(TRACKNOTES_BUILD_AAX "Build Pro Tools AAX plugin format on macOS and Windows" ON)
-option(TRACKNOTES_COPY_PLUGIN_AFTER_BUILD "Install compiled plugins into system plugin folders after build" OFF)
-option(TRACKNOTES_BUILD_TESTS "Build TrackNotes automated unit tests" ON)
+option(TRACKNOTES_BUILD_AAX "Build AAX format for Pro Tools on macOS/Windows when AAX SDK is available" ON)
+option(TRACKNOTES_BUILD_TESTS "Build automated unit tests" ON)
+option(TRACKNOTES_COPY_PLUGIN_AFTER_BUILD "Copy built plugin bundles to system plugin folders" OFF)
 
-# Fetch or use local JUCE
+# Resolve JUCE: use local JUCE_DIR if supplied, otherwise fetch JUCE 8 automatically.
+set(JUCE_DIR "" CACHE PATH "Path to an existing local JUCE checkout")
 if(JUCE_DIR AND EXISTS "${JUCE_DIR}/CMakeLists.txt")
-    message(STATUS "TrackNotes: Using local JUCE at ${JUCE_DIR}")
     add_subdirectory("${JUCE_DIR}" "${CMAKE_BINARY_DIR}/JUCE")
 else()
     include(FetchContent)
@@ -28,30 +27,37 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
-# Determine plugin formats for current platform
+# Configure plugin formats per OS
 set(TRACKNOTES_FORMATS VST3 Standalone)
-
 if(APPLE)
     list(APPEND TRACKNOTES_FORMATS AU)
 endif()
 
+# Enable AAX on macOS & Windows (Avid does not ship a Linux AAX SDK).
 if(TRACKNOTES_BUILD_AAX AND (APPLE OR WIN32))
-    if(AAX_SDK_PATH)
-        if(EXISTS "${AAX_SDK_PATH}")
-            message(STATUS "TrackNotes: Enabling AAX target using custom SDK at ${AAX_SDK_PATH}")
-            juce_set_aax_sdk_path("${AAX_SDK_PATH}")
-        else()
-            message(FATAL_ERROR "AAX_SDK_PATH was set to '${AAX_SDK_PATH}', but that directory does not exist.")
+    set(_TRACKNOTES_AAX_SDK "${AAX_SDK_PATH}")
+    if(NOT _TRACKNOTES_AAX_SDK AND DEFINED juce_SOURCE_DIR)
+        set(_BUNDLED_AAX_SDK "${juce_SOURCE_DIR}/modules/juce_audio_plugin_client/AAX/SDK")
+        if(EXISTS "${_BUNDLED_AAX_SDK}/Interfaces/AAX.h")
+            set(_TRACKNOTES_AAX_SDK "${_BUNDLED_AAX_SDK}")
         endif()
-    else()
-        message(STATUS "TrackNotes: Enabling AAX target using JUCE 8 bundled AAX SDK")
     endif()
-    list(APPEND TRACKNOTES_FORMATS AAX)
+
+    if(_TRACKNOTES_AAX_SDK AND EXISTS "${_TRACKNOTES_AAX_SDK}/Interfaces/AAX.h")
+        message(STATUS "TrackNotes: Enabling AAX format using SDK at ${_TRACKNOTES_AAX_SDK}")
+        juce_set_aax_sdk_path("${_TRACKNOTES_AAX_SDK}")
+        list(APPEND TRACKNOTES_FORMATS AAX)
+    else()
+        message(STATUS "TrackNotes: AAX SDK not found; skipping AAX format (pass -DAAX_SDK_PATH=... to enable)")
+    endif()
 endif()
 
 message(STATUS "TrackNotes: Building formats: ${TRACKNOTES_FORMATS}")
 
 set(TRACKNOTES_SOURCES
+    Source/Model/AudioMemo.h
+    Source/Model/AudioMemoCodec.h
+    Source/Model/AudioMemoCodec.cpp
     Source/Model/ImageCompressor.h
     Source/Model/ImageCompressor.cpp
     Source/Model/InstanceRegistry.h
@@ -63,16 +69,22 @@ set(TRACKNOTES_SOURCES
     Source/Model/PhotoAnnotation.cpp
     Source/Model/NoteDocument.h
     Source/Model/NoteDocument.cpp
+    Source/Model/QrCodeGenerator.h
+    Source/Model/QrCodeGenerator.cpp
     Source/Model/SessionPdfExporter.h
     Source/Model/SessionPdfExporter.cpp
     Source/Model/StudioTemplates.h
     Source/Model/StudioTemplates.cpp
+    Source/Model/WifiUploadServer.h
+    Source/Model/WifiUploadServer.cpp
     Source/PluginProcessor.h
     Source/PluginProcessor.cpp
     Source/PluginEditor.h
     Source/PluginEditor.cpp
     Source/UI/Theme.h
     Source/UI/Theme.cpp
+    Source/UI/AudioMemoPanel.h
+    Source/UI/AudioMemoPanel.cpp
     Source/UI/ChecklistPanel.h
     Source/UI/ChecklistPanel.cpp
     Source/UI/HelpOverlay.h
@@ -83,6 +95,8 @@ set(TRACKNOTES_SOURCES
     Source/UI/SettingsBar.cpp
     Source/UI/TagBarComponent.h
     Source/UI/TagBarComponent.cpp
+    Source/UI/WifiQrOverlay.h
+    Source/UI/WifiQrOverlay.cpp
     Source/UI/ImageLightbox.h
     Source/UI/ImageLightbox.cpp
     Source/UI/ImageGalleryComponent.h
@@ -123,6 +137,7 @@ target_compile_definitions(TrackNotes
 target_link_libraries(TrackNotes
     PRIVATE
         juce::juce_audio_utils
+        juce::juce_audio_formats
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
@@ -153,11 +168,13 @@ if(TRACKNOTES_BUILD_TESTS)
     target_link_libraries(TrackNotesTests
         PRIVATE
             juce::juce_audio_processors
+            juce::juce_audio_formats
             juce::juce_gui_basics
             juce::juce_graphics
             juce::juce_data_structures
             juce::juce_events
             juce::juce_core
+        PUBLIC
             juce::juce_recommended_config_flags
             juce::juce_recommended_warning_flags
     )

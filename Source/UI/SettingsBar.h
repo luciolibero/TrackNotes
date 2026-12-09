@@ -36,6 +36,7 @@ public:
     std::function<void ()> onExportCardClicked;
     std::function<void (bool wholeSession, PdfContentMode mode)> onExportPdfChosen;
     std::function<void (bool mergeWithExisting)> onImportChosen;
+    std::function<void ()> onQrClicked;
     std::function<void ()> onLanguageToggleClicked;
     std::function<void ()> onHelpClicked;
 
@@ -54,6 +55,7 @@ private:
     juce::TextButton recompressButton;
     juce::TextButton exportButton;
     juce::TextButton importButton;
+    juce::TextButton qrButton;
     juce::TextButton langButton;
     juce::TextButton helpButton { "?" };
 

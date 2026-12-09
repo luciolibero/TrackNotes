@@ -17,7 +17,7 @@ if [ ! -w "$APP_DEST_DIR" ]; then
 fi
 
 echo "============================================================"
-echo "  TrackNotes — CQLab (Installer macOS VST3 / AU / AAX)"
+echo "  TrackNotes by CQLab (Installer macOS VST3 / AU / AAX)"
 echo "============================================================"
 echo ""
 

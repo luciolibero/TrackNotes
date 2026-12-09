@@ -1,4 +1,4 @@
-TrackNotes — CQLab (macOS VST3 + AU + AAX + Standalone)
+TrackNotes by CQLab (macOS VST3 + AU + AAX + Standalone)
 ==============================================================
 
 INSTALLAZIONE RAPIDA (1 CLIC)

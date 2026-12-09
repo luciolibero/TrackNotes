@@ -41,6 +41,10 @@ public:
     static CompressedImageResult compressFromFile (const juce::File& file,
                                                    CompressionPreset preset);
 
+    static CompressedImageResult compressFromMemory (const void* data,
+                                                     size_t sizeBytes,
+                                                     CompressionPreset preset);
+
     static CompressedImageResult compressImage (const juce::Image& sourceImage,
                                                 CompressionPreset preset,
                                                 size_t originalBytes = 0);

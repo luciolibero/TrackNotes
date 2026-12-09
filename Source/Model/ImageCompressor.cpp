@@ -73,6 +73,31 @@ CompressedImageResult ImageCompressor::compressFromFile (const juce::File& file,
     return compressImage (image, preset, fileSize);
 }
 
+CompressedImageResult ImageCompressor::compressFromMemory (const void* data,
+                                                           size_t sizeBytes,
+                                                           CompressionPreset preset)
+{
+    CompressedImageResult result;
+    if (data == nullptr || sizeBytes == 0)
+    {
+        result.errorMessage = "Dati immagine vuoti.";
+        return result;
+    }
+
+    auto image = juce::ImageFileFormat::loadFrom (data, sizeBytes);
+    if (! image.isValid())
+    {
+        result.errorMessage = "Formato immagine non supportato.";
+        return result;
+    }
+
+    const int exifOrientation = parseJpegExifOrientation (data, sizeBytes);
+    if (exifOrientation != 1)
+        image = applyExifOrientation (image, exifOrientation);
+
+    return compressImage (image, preset, sizeBytes);
+}
+
 CompressedImageResult ImageCompressor::compressImage (const juce::Image& sourceImage,
                                                       CompressionPreset preset,
                                                       size_t originalBytes)

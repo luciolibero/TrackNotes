@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "Model/AudioMemoCodec.h"
 #include "Model/ImageCompressor.h"
 #include "Model/StudioTemplates.h"
 
@@ -22,7 +23,7 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
 
         processorRef.setTitle (newTitle, false);
         pendingHostNotify = true;
-        startTimer (350);
+        startTimer (kHostDebounceTimerId, 350);
         updateStatusBar();
     };
 
@@ -44,6 +45,7 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
         openExportPdfChooser (wholeSession, mode);
     };
     settingsBar.onImportChosen = [this] (bool merge) { openImportChooser (merge); };
+    settingsBar.onQrClicked = [this] { showWifiQrOverlay(); };
     settingsBar.onLanguageToggleClicked = []
     {
         tracknotes::Localization::getInstance().toggleLanguage();
@@ -117,7 +119,7 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
 
         processorRef.setNotes (notesEditor.getText(), false);
         pendingHostNotify = true;
-        startTimer (350);
+        startTimer (kHostDebounceTimerId, 350);
         updateStatusBar();
     };
     addAndMakeVisible (notesEditor);
@@ -133,9 +135,7 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     checklistPanel.onItemToggled = [this] (const juce::String& itemId, bool checked)
     {
         if (processorRef.setChecklistItemChecked (itemId, checked))
-        {
             syncFromProcessor();
-        }
     };
     checklistPanel.onItemRemoved = [this] (const juce::String& itemId)
     {
@@ -168,6 +168,42 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     };
     addAndMakeVisible (gallery);
 
+    // Audio Memo Panel (docked neatly under Photo Gallery)
+    audioMemoPanel.onToggleRecordClicked = [this] { toggleDawAudioRecording(); };
+    audioMemoPanel.onImportAudioClicked  = [this] { openImportAudioChooser(); };
+    audioMemoPanel.onPlayStopClicked = [this] (const juce::String& memoId)
+    {
+        if (processorRef.isPlayingAudioMemo() && processorRef.getPlayingAudioMemoId() == memoId)
+        {
+            processorRef.stopAudioMemoPlayback();
+            audioMemoPanel.setPlaybackState ({}, 0.0f);
+            return;
+        }
+
+        if (processorRef.playAudioMemo (memoId))
+        {
+            lastAudioHeartbeat = processorRef.getAudioHeartbeat();
+            audioMemoPanel.setPlaybackState (memoId, 0.0f);
+            startTimer (kAudioPollTimerId, 60);
+            showStatusMessage (tracknotes::tr ("Riproduzione nota vocale sul bus della traccia DAW...",
+                                               "Playing voice memo through DAW track output..."));
+        }
+    };
+    audioMemoPanel.onExportWavClicked = [this] (const tracknotes::AudioMemo& memo)
+    {
+        openExportAudioWavChooser (memo);
+    };
+    audioMemoPanel.onDeleteClicked = [this] (const juce::String& memoId)
+    {
+        if (processorRef.removeAudioMemo (memoId))
+        {
+            syncFromProcessor();
+            resized();
+            showStatusMessage (tracknotes::tr ("Nota vocale rimossa.", "Audio memo deleted."));
+        }
+    };
+    addAndMakeVisible (audioMemoPanel);
+
     // Session Overview (hidden until Session tab is selected)
     sessionOverview.onOpenLightbox = [this] (int targetInstanceNum, const std::vector<tracknotes::NoteImage>& imgs, size_t idx)
     {
@@ -189,7 +225,7 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     // Status bar
     brandLabel.setFont (juce::Font (juce::FontOptions (11.5f, juce::Font::bold)));
     brandLabel.setColour (juce::Label::textColourId, tracknotes::theme::accent);
-    brandLabel.setText (juce::String::fromUTF8 ("TrackNotes \xc2\xb7 CQLab"), juce::dontSendNotification);
+    brandLabel.setText ("TrackNotes by CQLab", juce::dontSendNotification);
     addAndMakeVisible (brandLabel);
 
     statusMessageLabel.setFont (juce::Font (juce::FontOptions (11.5f)));
@@ -266,6 +302,19 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
             sessionOverview.refreshFromRegistry();
     };
     addChildComponent (lightbox);
+
+    // Wi-Fi QR Live Room Overlay
+    wifiQrOverlay.onUploadReceived = [this] (const tracknotes::WifiUploadServer::UploadEvent& ev)
+    {
+        syncFromProcessor();
+        resized();
+        if (sessionViewActive)
+            sessionOverview.refreshFromRegistry();
+        showStatusMessage (tracknotes::tr ("Ricevuto via Wi-Fi su ", "Received via Wi-Fi on ")
+                           + ev.trackHeading + ": " + ev.summary);
+    };
+    addChildComponent (wifiQrOverlay);
+
     addChildComponent (helpOverlay);
 
     processorRef.addDocumentListener (this);
@@ -276,13 +325,19 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     syncFromProcessor();
 
     setResizable (true, true);
-    setResizeLimits (660, 460, 1600, 1100);
+    setResizeLimits (680, 480, 1600, 1100);
     setSize (960, 620);
 }
 
 TrackNotesAudioProcessorEditor::~TrackNotesAudioProcessorEditor()
 {
-    stopTimer();
+    stopTimer (kHostDebounceTimerId);
+    stopTimer (kAudioPollTimerId);
+    wifiQrOverlay.closeAndStopServer();
+
+    if (processorRef.isRecordingFromDawTrack())
+        processorRef.stopRecordingFromDawTrack();
+
     if (pendingHostNotify)
         processorRef.notifyHostStateChanged();
 
@@ -306,6 +361,7 @@ void TrackNotesAudioProcessorEditor::setSessionViewActive (bool active)
     notesEditor.setVisible (showTrack);
     checklistPanel.setVisible (showTrack);
     gallery.setVisible (showTrack);
+    audioMemoPanel.setVisible (showTrack);
 
     sessionOverview.setVisible (active);
     if (active)
@@ -321,7 +377,9 @@ void TrackNotesAudioProcessorEditor::refreshAllLanguageStrings()
 {
     settingsBar.refreshLanguage();
     gallery.refreshLanguage();
+    audioMemoPanel.refreshLanguage();
     lightbox.refreshLanguage();
+    wifiQrOverlay.refreshLanguage();
     helpOverlay.refreshLanguage();
     tagBar.refreshLanguage();
     checklistPanel.refreshLanguage();
@@ -377,7 +435,6 @@ void TrackNotesAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (tracknotes::theme::bgMain);
 
-    // Notes panel card background (only in Track view)
     if (! sessionViewActive && ! notesPanelBounds.isEmpty())
     {
         g.setColour (tracknotes::theme::bgPanel);
@@ -386,7 +443,6 @@ void TrackNotesAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawRoundedRectangle (notesPanelBounds.toFloat().reduced (0.5f), 8.0f, 1.0f);
     }
 
-    // Bottom status bar background
     auto footer = getLocalBounds().removeFromBottom (26);
     g.setColour (tracknotes::theme::bgHeader);
     g.fillRect (footer);
@@ -413,8 +469,8 @@ void TrackNotesAudioProcessorEditor::paintOverChildren (juce::Graphics& g)
 
     g.setColour (tracknotes::theme::textPrimary);
     g.setFont (juce::Font (juce::FontOptions (18.0f, juce::Font::bold)));
-    g.drawText (tracknotes::tr ("Rilascia immagini o file .tracknotes qui",
-                                "Drop images or .tracknotes files here"),
+    g.drawText (tracknotes::tr ("Rilascia immagini, file audio (memo) o .tracknotes qui",
+                                "Drop photos, audio memos, or .tracknotes files here"),
                 bounds, juce::Justification::centred, false);
 }
 
@@ -426,9 +482,9 @@ void TrackNotesAudioProcessorEditor::resized()
 
     auto footer = area.removeFromBottom (26).reduced (12, 2);
     footer.removeFromRight (14); // clearance for resizable corner handle
-    brandLabel.setBounds (footer.removeFromLeft (142));
+    brandLabel.setBounds (footer.removeFromLeft (162));
     footer.removeFromLeft (8);
-    footprintLabel.setBounds (footer.removeFromRight (320));
+    footprintLabel.setBounds (footer.removeFromRight (340));
     statusMessageLabel.setBounds (footer);
 
     if (sessionViewActive)
@@ -439,23 +495,31 @@ void TrackNotesAudioProcessorEditor::resized()
     else
     {
         auto body = area.reduced (12, 10);
-        const int gap = 12;
+        const int gap = 10;
 
+        juce::Rectangle<int> rightCol;
         if (body.getWidth() >= 660)
         {
-            const int notesWidth = juce::jlimit (290, 480, static_cast<int> (body.getWidth() * 0.45f));
+            const int notesWidth = juce::jlimit (290, 470, static_cast<int> (body.getWidth() * 0.44f));
             notesPanelBounds = body.removeFromLeft (notesWidth);
             body.removeFromLeft (gap);
-            gallery.setBounds (body);
+            rightCol = body;
         }
         else
         {
-            const int notesHeight = static_cast<int> (body.getHeight() * 0.50f);
+            const int notesHeight = static_cast<int> (body.getHeight() * 0.46f);
             notesPanelBounds = body.removeFromTop (notesHeight);
             body.removeFromTop (gap);
-            gallery.setBounds (body);
+            rightCol = body;
         }
 
+        // Right column: Photo Gallery on top + compact AudioMemoPanel docked below
+        const int memoH = audioMemoPanel.getPreferredHeight (std::max (42, rightCol.getHeight() / 3));
+        audioMemoPanel.setBounds (rightCol.removeFromBottom (memoH));
+        rightCol.removeFromBottom (8);
+        gallery.setBounds (rightCol);
+
+        // Left column: Notes header + Status/Tags + Notes editor + Checklist
         auto notesInner = notesPanelBounds.reduced (10, 8);
         auto notesTop = notesInner.removeFromTop (26);
         clearNotesButton.setBounds (notesTop.removeFromRight (58));
@@ -480,12 +544,23 @@ void TrackNotesAudioProcessorEditor::resized()
     }
 
     lightbox.setBounds (getLocalBounds());
+    wifiQrOverlay.setBounds (getLocalBounds());
     helpOverlay.setBounds (getLocalBounds());
 }
 
 void TrackNotesAudioProcessorEditor::showHelpOverlay()
 {
     helpOverlay.open();
+}
+
+void TrackNotesAudioProcessorEditor::showWifiQrOverlay()
+{
+    wifiQrOverlay.openForInstance (processorRef.getInstanceNumber());
+}
+
+void TrackNotesAudioProcessorEditor::hideWifiQrOverlay()
+{
+    wifiQrOverlay.closeAndStopServer();
 }
 
 void TrackNotesAudioProcessorEditor::openLightboxForImage (size_t imageIndex)
@@ -501,7 +576,7 @@ bool TrackNotesAudioProcessorEditor::isInterestedInFileDrag (const juce::StringA
     for (const auto& path : files)
     {
         juce::File f (path);
-        if (isSupportedImageFile (f) || isCardFile (f))
+        if (isSupportedImageFile (f) || isCardFile (f) || tracknotes::AudioMemoCodec::isSupportedAudioExtension (f))
             return true;
     }
     return false;
@@ -536,6 +611,7 @@ void TrackNotesAudioProcessorEditor::documentChangedFromHost()
     if (lightbox.isOpen())
         lightbox.close();
     syncFromProcessor();
+    resized();
     if (sessionViewActive)
         sessionOverview.refreshFromRegistry();
     showStatusMessage (tracknotes::tr ("Scheda sincronizzata dalla DAW.", "Track card synced from DAW."));
@@ -561,14 +637,149 @@ void TrackNotesAudioProcessorEditor::languageChanged (tracknotes::Language)
     refreshAllLanguageStrings();
 }
 
-void TrackNotesAudioProcessorEditor::timerCallback()
+void TrackNotesAudioProcessorEditor::timerCallback (int timerID)
 {
-    stopTimer();
-    if (pendingHostNotify)
+    if (timerID == kHostDebounceTimerId)
     {
-        pendingHostNotify = false;
-        processorRef.notifyHostStateChanged();
+        stopTimer (kHostDebounceTimerId);
+        if (pendingHostNotify)
+        {
+            pendingHostNotify = false;
+            processorRef.notifyHostStateChanged();
+        }
+        return;
     }
+
+    if (timerID == kAudioPollTimerId)
+    {
+        if (processorRef.isRecordingFromDawTrack())
+        {
+            processorRef.drainRecordingFifo();
+            audioMemoPanel.setRecordingState (true,
+                                              processorRef.getCurrentRecordingSeconds(),
+                                              processorRef.getRecordingInputPeak());
+
+            // Auto-finalize if 60s limit reached inside drainRecordingFifo()
+            if (! processorRef.isRecordingFromDawTrack())
+            {
+                juce::String err;
+                if (processorRef.stopRecordingFromDawTrack ({}, &err))
+                {
+                    syncFromProcessor();
+                    resized();
+                    showStatusMessage (tracknotes::tr ("Nota vocale salvata (limite 60s raggiunto).",
+                                                       "Voice memo saved (60s limit reached)."));
+                }
+            }
+            return;
+        }
+
+        if (processorRef.isPlayingAudioMemo())
+        {
+            audioMemoPanel.setPlaybackState (processorRef.getPlayingAudioMemoId(),
+                                             processorRef.getAudioMemoPlaybackProgress());
+            return;
+        }
+
+        audioMemoPanel.setRecordingState (false, 0.0, 0.0f);
+        audioMemoPanel.setPlaybackState ({}, 0.0f);
+        stopTimer (kAudioPollTimerId);
+    }
+}
+
+void TrackNotesAudioProcessorEditor::toggleDawAudioRecording()
+{
+    if (processorRef.isRecordingFromDawTrack())
+    {
+        stopTimer (kAudioPollTimerId);
+        juce::String err;
+        const bool ok = processorRef.stopRecordingFromDawTrack ({}, &err);
+        audioMemoPanel.setRecordingState (false, 0.0, 0.0f);
+        syncFromProcessor();
+        resized();
+
+        if (ok)
+            showStatusMessage (tracknotes::tr ("Nota vocale registrata e compressa nella DAW!",
+                                               "Voice memo recorded & compressed in DAW!"));
+        else
+            showStatusMessage (err.isNotEmpty()
+                                   ? err
+                                   : tracknotes::tr ("Registrazione troppo breve o nessun segnale audio.",
+                                                     "Recording too short or no audio signal."),
+                               true);
+        return;
+    }
+
+    processorRef.startRecordingFromDawTrack();
+    audioMemoPanel.setRecordingState (true, 0.0, 0.0f);
+    startTimer (kAudioPollTimerId, 60);
+    showStatusMessage (tracknotes::tr ("Registrazione dal bus DAW attiva (max 60s) — clicca Stop per salvare.",
+                                       "Recording from DAW track bus (max 60s) — click Stop to save."));
+}
+
+void TrackNotesAudioProcessorEditor::openImportAudioChooser()
+{
+    activeChooser = std::make_unique<juce::FileChooser> (
+        tracknotes::tr ("Importa nota vocale (WAV, MP3, M4A, OGG, FLAC)",
+                        "Import voice memo (WAV, MP3, M4A, OGG, FLAC)"),
+        juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+        "*.wav;*.aif;*.aiff;*.ogg;*.flac;*.mp3;*.m4a");
+
+    const auto chooserFlags = juce::FileBrowserComponent::openMode
+                     | juce::FileBrowserComponent::canSelectFiles
+                     | juce::FileBrowserComponent::canSelectMultipleItems;
+
+    juce::Component::SafePointer<TrackNotesAudioProcessorEditor> safeThis (this);
+    activeChooser->launchAsync (chooserFlags, [safeThis] (const juce::FileChooser& chooser)
+    {
+        if (safeThis == nullptr)
+            return;
+
+        auto selected = chooser.getResults();
+        if (! selected.isEmpty())
+            safeThis->handleDroppedOrSelectedFiles (selected);
+    });
+}
+
+void TrackNotesAudioProcessorEditor::openExportAudioWavChooser (const tracknotes::AudioMemo& memo)
+{
+    juce::String fileName = memo.label.trim().isNotEmpty()
+                                ? juce::File::createLegalFileName (memo.label.trim())
+                                : "AudioMemo";
+    if (! fileName.endsWithIgnoreCase (".wav"))
+        fileName << ".wav";
+
+    auto initialFile = juce::File::getSpecialLocation (juce::File::userMusicDirectory)
+                           .getChildFile (fileName);
+
+    activeChooser = std::make_unique<juce::FileChooser> (
+        tracknotes::tr ("Esporta Nota Vocale in WAV", "Export Voice Memo as WAV"),
+        initialFile,
+        "*.wav");
+
+    const auto chooserFlags = juce::FileBrowserComponent::saveMode
+                     | juce::FileBrowserComponent::canSelectFiles
+                     | juce::FileBrowserComponent::warnAboutOverwriting;
+
+    juce::Component::SafePointer<TrackNotesAudioProcessorEditor> safeThis (this);
+    activeChooser->launchAsync (chooserFlags, [safeThis, memo] (const juce::FileChooser& chooser)
+    {
+        if (safeThis == nullptr)
+            return;
+
+        auto target = chooser.getResult();
+        if (target == juce::File())
+            return;
+
+        if (! target.hasFileExtension (".wav"))
+            target = target.withFileExtension (".wav");
+
+        juce::String err;
+        if (tracknotes::AudioMemoCodec::exportMemoToWav (memo, target, &err))
+            safeThis->showStatusMessage (tracknotes::tr ("Nota vocale esportata: ", "Audio memo exported: ") + target.getFileName());
+        else
+            safeThis->showStatusMessage (err.isNotEmpty() ? err : tracknotes::tr ("Errore export WAV.", "WAV export failed."), true);
+    });
 }
 
 void TrackNotesAudioProcessorEditor::syncFromProcessor()
@@ -597,6 +808,7 @@ void TrackNotesAudioProcessorEditor::syncFromProcessor()
 
     checklistPanel.setItems (doc.checklist);
     gallery.setImages (doc.images);
+    audioMemoPanel.setMemos (doc.audioMemos);
     updateStatusBar();
 }
 
@@ -604,6 +816,7 @@ void TrackNotesAudioProcessorEditor::updateStatusBar()
 {
     const auto doc = processorRef.getDocumentCopy();
     const size_t imgCount = doc.images.size();
+    const size_t memoCount = doc.audioMemos.size();
     const size_t estimatedBytes = doc.getEstimatedStateBytes();
     const size_t sessionCount = std::max<size_t> (1, processorRef.getActiveSessionInstanceCount());
     const auto sep = juce::String::fromUTF8 ("  \xc2\xb7  ");
@@ -614,6 +827,8 @@ void TrackNotesAudioProcessorEditor::updateStatusBar()
             << sep << "DAW: " << tracknotes::ImageCompressor::formatByteSize (estimatedBytes)
             << sep << static_cast<int> (imgCount)
             << (imgCount == 1 ? tracknotes::tr (" foto", " photo") : tracknotes::tr (" foto", " photos"));
+    if (memoCount > 0)
+        summary << sep << static_cast<int> (memoCount) << " audio";
     footprintLabel.setText (summary, juce::dontSendNotification);
 }
 
@@ -785,6 +1000,7 @@ void TrackNotesAudioProcessorEditor::openAddImageChooser()
 void TrackNotesAudioProcessorEditor::handleDroppedOrSelectedFiles (const juce::Array<juce::File>& files)
 {
     int addedImages = 0;
+    int addedMemos = 0;
     size_t totalOriginalBytes = 0;
     size_t totalCompressedBytes = 0;
     juce::String lastError;
@@ -798,6 +1014,16 @@ void TrackNotesAudioProcessorEditor::handleDroppedOrSelectedFiles (const juce::A
                 importedCard = true;
             else
                 lastError = tracknotes::tr ("File .tracknotes non valido: ", "Invalid .tracknotes file: ") + file.getFileName();
+            continue;
+        }
+
+        if (tracknotes::AudioMemoCodec::isSupportedAudioExtension (file))
+        {
+            juce::String err;
+            if (processorRef.addAudioMemoFromFile (file, &err, false))
+                ++addedMemos;
+            else
+                lastError = err;
             continue;
         }
 
@@ -818,8 +1044,14 @@ void TrackNotesAudioProcessorEditor::handleDroppedOrSelectedFiles (const juce::A
     }
 
     syncFromProcessor();
+    resized();
 
-    if (addedImages > 0)
+    if (addedImages > 0 && addedMemos > 0)
+    {
+        showStatusMessage (juce::String (addedImages) + tracknotes::tr (" foto e ", " photo(s) and ")
+                           + juce::String (addedMemos) + tracknotes::tr (" audio memo aggiunti.", " audio memo(s) added."));
+    }
+    else if (addedImages > 0)
     {
         juce::String msg;
         msg << (addedImages == 1
@@ -836,6 +1068,14 @@ void TrackNotesAudioProcessorEditor::handleDroppedOrSelectedFiles (const juce::A
             msg << " (-" << pct << "%)";
         }
         showStatusMessage (msg, false);
+    }
+    else if (addedMemos > 0)
+    {
+        showStatusMessage (addedMemos == 1
+                               ? tracknotes::tr ("Nota vocale compressa e salvata nella DAW.",
+                                                 "Voice memo compressed and saved in DAW.")
+                               : juce::String (addedMemos) + tracknotes::tr (" note vocali salvate nella DAW.",
+                                                                             " voice memos saved in DAW."));
     }
     else if (importedCard)
     {

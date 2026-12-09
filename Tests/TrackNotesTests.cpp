@@ -1,9 +1,12 @@
+#include "Model/AudioMemoCodec.h"
 #include "Model/ImageCompressor.h"
 #include "Model/InstanceRegistry.h"
 #include "Model/Localization.h"
 #include "Model/NoteDocument.h"
+#include "Model/QrCodeGenerator.h"
 #include "Model/SessionPdfExporter.h"
 #include "Model/StudioTemplates.h"
+#include "Model/WifiUploadServer.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 
@@ -56,6 +59,8 @@ public:
         testInstanceRegistryAndSessionPdfExport();
         testTemplatesStatusTagsChecklistAndLiveSessionEdit();
         testPhotoAnnotationsRotationAndPdfRendering();
+        testAudioMemoCodecDawRecordPlaybackAndRoundTrip();
+        testQrCodeGeneratorAndWifiUploadServer();
         testLocalizationItEnSwitching();
         testAudioPassThroughAndLayouts();
         testEditorInstantiationAndSnapshot();
@@ -631,6 +636,223 @@ private:
         imgFile.deleteFile();
     }
 
+    void testAudioMemoCodecDawRecordPlaybackAndRoundTrip()
+    {
+        beginTest ("Audio Memo: DAW bus recording, Ogg Vorbis 24kHz compression, TNOT round-trip, WAV export & bus playback");
+
+        TrackNotesAudioProcessor proc;
+        proc.prepareToPlay (48000.0, 512);
+
+        // 1) Record 1.5s of synthetic 440 Hz tone from DAW audio bus
+        proc.startRecordingFromDawTrack();
+        expect (proc.isRecordingFromDawTrack());
+
+        juce::AudioBuffer<float> block (2, 512);
+        juce::MidiBuffer midi;
+        constexpr double sr = 48000.0;
+        constexpr int totalBlocks = 141; // ~1.504s
+        int sampleIndex = 0;
+
+        for (int b = 0; b < totalBlocks; ++b)
+        {
+            for (int i = 0; i < 512; ++i)
+            {
+                const float s = 0.45f * std::sin (2.0f * juce::MathConstants<float>::pi * 440.0f
+                                                  * static_cast<float> (sampleIndex) / static_cast<float> (sr));
+                block.setSample (0, i, s);
+                block.setSample (1, i, s);
+                ++sampleIndex;
+            }
+            proc.processBlock (block, midi);
+            if ((b % 8) == 0)
+                proc.drainRecordingFifo();
+        }
+        proc.drainRecordingFifo();
+        expect (proc.getCurrentRecordingSeconds() > 1.2);
+        expect (proc.getRecordingInputPeak() > 0.1f);
+
+        juce::String recErr;
+        expect (proc.stopRecordingFromDawTrack ("Take Voce Test", &recErr));
+        expect (! proc.isRecordingFromDawTrack());
+
+        const auto doc = proc.getDocumentCopy();
+        expectEquals (static_cast<int> (doc.audioMemos.size()), 1);
+        const auto& memo = doc.audioMemos[0];
+        expectEquals (memo.label, juce::String ("Take Voce Test"));
+        expect (memo.durationSeconds > 1.2 && memo.durationSeconds < 1.8);
+        expect (memo.oggData.getSize() > 1000 && memo.oggData.getSize() < 35000);
+        expectEquals (static_cast<int> (memo.waveformPeaks.size()), tracknotes::AudioMemoCodec::kWaveformBarCount);
+
+        // 2) DAW binary state round-trip
+        juce::MemoryBlock state;
+        proc.getStateInformation (state);
+
+        TrackNotesAudioProcessor restored;
+        restored.prepareToPlay (48000.0, 512);
+        restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+        const auto restoredDoc = restored.getDocumentCopy();
+        expectEquals (static_cast<int> (restoredDoc.audioMemos.size()), 1);
+        expectEquals (restoredDoc.audioMemos[0].id, memo.id);
+        expectEquals (restoredDoc.audioMemos[0].oggData.getSize(), memo.oggData.getSize());
+
+        // 3) WAV export & re-import round-trip
+        auto wavFile = juce::File::createTempFile ("_tracknotes_memo_export.wav");
+        juce::String wavErr;
+        expect (tracknotes::AudioMemoCodec::exportMemoToWav (restoredDoc.audioMemos[0], wavFile, &wavErr));
+        expect (wavFile.existsAsFile() && wavFile.getSize() > 20000);
+
+        juce::String importErr;
+        expect (restored.addAudioMemoFromFile (wavFile, &importErr));
+        expectEquals (static_cast<int> (restored.getDocumentCopy().audioMemos.size()), 2);
+        wavFile.deleteFile();
+
+        // 4) Lock-free DAW bus playback mixes non-zero signal on silent input, then returns to bit-exact silence
+        expect (restored.playAudioMemo (memo.id));
+        expect (restored.isPlayingAudioMemo());
+
+        float maxPlayAbs = 0.0f;
+        for (int b = 0; b < 200 && restored.isPlayingAudioMemo(); ++b)
+        {
+            block.clear();
+            restored.processBlock (block, midi);
+            maxPlayAbs = std::max (maxPlayAbs, block.getMagnitude (0, 512));
+        }
+        expect (maxPlayAbs > 0.05f);
+        expect (! restored.isPlayingAudioMemo());
+
+        // After playback finishes, pass-through must be bit-exact 0.0 on silence
+        block.clear();
+        restored.processBlock (block, midi);
+        expectEquals (block.getMagnitude (0, 512), 0.0f);
+
+        // 5) Session PDF lists attached Audio Memos
+        tracknotes::PdfExportOptions pdfOpts;
+        pdfOpts.contentMode = tracknotes::PdfContentMode::NotesOnly;
+        const auto pdfBytes = tracknotes::SessionPdfExporter::generatePdfBytes ({ restored.captureTrackSnapshot() }, pdfOpts);
+        const juce::String pdfText (static_cast<const char*> (pdfBytes.getData()), pdfBytes.getSize());
+        expect (pdfText.contains ("AUDIO MEMO"));
+        expect (pdfText.contains ("Take Voce Test"));
+    }
+
+    void testQrCodeGeneratorAndWifiUploadServer()
+    {
+        beginTest ("QR Code ISO-18004 generator & Live Room Wi-Fi HTTP multi-track upload server");
+
+        // 1) QR Code generation & rendering
+        const auto qr = tracknotes::QrCodeGenerator::encodeText ("http://192.168.1.42:49152/?t=abc123def456");
+        expect (qr.isValid());
+        expect (qr.size >= 25);
+        // Verify top-left 7x7 finder pattern border modules
+        expect (qr.getModule (0, 0));
+        expect (qr.getModule (6, 0));
+        expect (qr.getModule (0, 6));
+        expect (qr.getModule (6, 6));
+        expect (qr.getModule (3, 3));
+        expect (! qr.getModule (1, 1));
+
+        const auto qrImg = tracknotes::QrCodeGenerator::renderToImage (qr, 212, 3);
+        expect (qrImg.isValid());
+        expect (qrImg.getWidth() >= 180 && qrImg.getWidth() <= 212);
+        expectEquals (qrImg.getWidth(), qrImg.getHeight());
+
+        // 2) Live Room local Wi-Fi server multi-track routing & token auth
+        TrackNotesAudioProcessor p1;
+        TrackNotesAudioProcessor p2;
+        juce::AudioProcessor::TrackProperties tp1;
+        tp1.name = "01 Kick";
+        p1.updateTrackProperties (tp1);
+        juce::AudioProcessor::TrackProperties tp2;
+        tp2.name = "02 Guitar Amp";
+        p2.updateTrackProperties (tp2);
+
+        tracknotes::WifiUploadServer server;
+        expect (server.startServer (p1.getInstanceNumber()));
+        expect (server.isRunning());
+        const int port = server.getPort();
+        const auto token = server.getToken();
+        expect (port >= 49152);
+        expectEquals (token.length(), 12);
+
+        auto sendHttpRequest = [port] (const std::string& rawReq) -> std::string
+        {
+            juce::StreamingSocket sock;
+            if (! sock.connect ("127.0.0.1", port, 3000))
+                return {};
+            size_t sent = 0;
+            while (sent < rawReq.size())
+            {
+                const int n = sock.write (rawReq.data() + sent, static_cast<int> (rawReq.size() - sent));
+                if (n <= 0)
+                    break;
+                sent += static_cast<size_t> (n);
+            }
+            std::string resp;
+            char buf[4096];
+            while (sock.waitUntilReady (true, 3000) > 0)
+            {
+                const int n = sock.read (buf, sizeof (buf), false);
+                if (n <= 0)
+                    break;
+                resp.append (buf, static_cast<size_t> (n));
+            }
+            sock.close();
+            return resp;
+        };
+
+        // Wrong token must return 403 Forbidden
+        const auto forbiddenResp = sendHttpRequest ("GET /api/tracks?t=WRONGTOKEN HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        expect (forbiddenResp.find ("403 Forbidden") != std::string::npos);
+
+        // Valid token GET / returns HTML mobile companion with CQLab branding
+        const auto htmlResp = sendHttpRequest ("GET /?t=" + token.toStdString() + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        expect (htmlResp.find ("200 OK") != std::string::npos);
+        expect (htmlResp.find ("TrackNotes by CQLab") != std::string::npos);
+
+        // Valid token GET /api/tracks lists both DAW tracks
+        const auto tracksResp = sendHttpRequest ("GET /api/tracks?t=" + token.toStdString() + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        expect (tracksResp.find ("200 OK") != std::string::npos);
+        expect (tracksResp.find ("01 Kick") != std::string::npos);
+        expect (tracksResp.find ("02 Guitar Amp") != std::string::npos);
+
+        // POST /api/upload-photo targeting Track 2
+        juce::MemoryBlock pngPayload;
+        {
+            juce::MemoryOutputStream mos (pngPayload, false);
+            juce::PNGImageFormat png;
+            expect (png.writeImageToStream (createSyntheticPhoto (640, 480), mos));
+        }
+        std::string photoReq = "POST /api/upload-photo?t=" + token.toStdString()
+                               + "&inst=" + std::to_string (p2.getInstanceNumber())
+                               + "&caption=SM57%20Off-Axis HTTP/1.1\r\n"
+                               + "Host: 127.0.0.1\r\n"
+                               + "Content-Length: " + std::to_string (pngPayload.getSize()) + "\r\n"
+                               + "Connection: close\r\n\r\n";
+        photoReq.append (static_cast<const char*> (pngPayload.getData()), pngPayload.getSize());
+        const auto photoResp = sendHttpRequest (photoReq);
+        expect (photoResp.find ("200 OK") != std::string::npos);
+        expectEquals (static_cast<int> (p1.getDocumentCopy().images.size()), 0);
+        expectEquals (static_cast<int> (p2.getDocumentCopy().images.size()), 1);
+        expectEquals (p2.getDocumentCopy().images[0].caption, juce::String ("SM57 Off-Axis"));
+        expectEquals (server.getReceivedPhotoCount(), 1);
+
+        // POST /api/append-note targeting Track 2
+        const std::string noteBody = "Mic a 4 cm dal bordo cono, fase controllata.";
+        const std::string noteReq = "POST /api/append-note?t=" + token.toStdString()
+                                    + "&inst=" + std::to_string (p2.getInstanceNumber())
+                                    + " HTTP/1.1\r\n"
+                                    + "Host: 127.0.0.1\r\n"
+                                    + "Content-Length: " + std::to_string (noteBody.size()) + "\r\n"
+                                    + "Connection: close\r\n\r\n"
+                                    + noteBody;
+        const auto noteResp = sendHttpRequest (noteReq);
+        expect (noteResp.find ("200 OK") != std::string::npos);
+        expect (p2.getDocumentCopy().notes.contains ("Mic a 4 cm dal bordo cono"));
+        expectEquals (server.getReceivedNoteCount(), 1);
+
+        server.stopServer();
+        expect (! server.isRunning());
+    }
+
     void testLocalizationItEnSwitching()
     {
         beginTest ("IT / EN localization switching");
@@ -653,7 +875,7 @@ private:
 
     void testEditorInstantiationAndSnapshot()
     {
-        beginTest ("Plugin editor instantiation, resize, Track View, Session Overview & Annotated Lightbox rendering");
+        beginTest ("Plugin editor instantiation, resize, Track View, Audio Memo, QR Overlay, Session Overview & Annotated Lightbox rendering");
 
         auto imgFile1 = juce::File::createTempFile ("_tracknotes_1176.png");
         auto imgFile2 = juce::File::createTempFile ("_tracknotes_amp.png");
@@ -667,6 +889,7 @@ private:
         }
 
         TrackNotesAudioProcessor proc;
+        proc.prepareToPlay (48000.0, 512);
         juce::AudioProcessor::TrackProperties tp;
         tp.name = "01 Voce Lead";
         tp.colourARGB = 0xff4e8df5u;
@@ -684,6 +907,28 @@ private:
         const auto c1 = proc.addChecklistItem ("Verifica pop filter e distanza 18cm");
         proc.setChecklistItemChecked (c1, true);
         proc.addChecklistItem ("Controllo gain ritornelli");
+
+        // Add a realistic Audio Memo to Track 1 so Track View showcases AudioMemoPanel waveform
+        {
+            proc.startRecordingFromDawTrack();
+            juce::AudioBuffer<float> recBuf (2, 512);
+            juce::MidiBuffer midi;
+            for (int b = 0; b < 90; ++b)
+            {
+                const float env = 0.25f + 0.55f * std::abs (std::sin (static_cast<float> (b) * 0.21f));
+                for (int i = 0; i < 512; ++i)
+                {
+                    const float s = env * std::sin (static_cast<float> (b * 512 + i) * 0.045f);
+                    recBuf.setSample (0, i, s);
+                    recBuf.setSample (1, i, s);
+                }
+                proc.processBlock (recBuf, midi);
+                if ((b % 8) == 0)
+                    proc.drainRecordingFifo();
+            }
+            proc.drainRecordingFifo();
+            expect (proc.stopRecordingFromDawTrack ("Nota Sala - Posizione U87"));
+        }
 
         // Second track in session so Session Overview shows multiple tracks
         TrackNotesAudioProcessor proc2;
@@ -753,9 +998,24 @@ private:
                 expect (png.writeImageToStream (snapshot, out));
             }
 
-            // Verify Session Overview tab, Annotated Lightbox, and Help overlay render cleanly
+            // Verify QR Overlay, Session Overview tab, Annotated Lightbox, and Help overlay render cleanly
             if (auto* tnEditor = dynamic_cast<TrackNotesAudioProcessorEditor*> (editor.get()))
             {
+                tnEditor->showWifiQrOverlay();
+                auto qrSnap = editor->createComponentSnapshot (editor->getLocalBounds());
+                expect (qrSnap.isValid());
+
+                const auto qrSnapPath = juce::SystemStats::getEnvironmentVariable ("TRACKNOTES_QR_SNAPSHOT_PATH", {});
+                if (qrSnapPath.isNotEmpty())
+                {
+                    juce::File outFile (qrSnapPath);
+                    outFile.deleteFile();
+                    juce::FileOutputStream out (outFile);
+                    juce::PNGImageFormat png;
+                    expect (png.writeImageToStream (qrSnap, out));
+                }
+                tnEditor->hideWifiQrOverlay();
+
                 tnEditor->openLightboxForImage (0);
                 auto lightboxSnap = editor->createComponentSnapshot (editor->getLocalBounds());
                 expect (lightboxSnap.isValid());

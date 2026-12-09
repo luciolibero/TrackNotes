@@ -417,7 +417,7 @@ juce::MemoryBlock SessionPdfExporter::generatePdfBytes (const std::vector<TrackS
 
         const auto nowStr = juce::Time::getCurrentTime().formatted ("%d/%m/%Y %H:%M");
         juce::String sub;
-        sub << "CQLab  " << juce::String::fromUTF8 ("\xc2\xb7") << "  " << nowStr
+        sub << "TrackNotes by CQLab  " << juce::String::fromUTF8 ("\xc2\xb7") << "  " << nowStr
             << "  " << juce::String::fromUTF8 ("\xc2\xb7") << "  "
             << static_cast<int> (tracks.size())
             << (tracks.size() == 1 ? tr (" traccia", " track") : tr (" tracce", " tracks"))
@@ -604,6 +604,38 @@ juce::MemoryBlock SessionPdfExporter::generatePdfBytes (const std::vector<TrackS
 
                 p.drawText ("F1", fontSize, kMarginX + 12.0f, cursorY + fontSize,
                             truncateToWidth (prefix + item.text, kContentW - 24.0f, fontSize, false));
+                cursorY += lineHeight;
+            }
+
+            cursorY += 8.0f;
+        }
+
+        // 1c) Attached Audio Memos summary (when notes are included)
+        if (includeNotes && ! doc.audioMemos.empty())
+        {
+            renderedAnythingForTrack = true;
+            ensureSpace (22.0f);
+            {
+                auto& p = pages.back();
+                const juce::String amHeader = "AUDIO MEMO (" + juce::String (static_cast<int> (doc.audioMemos.size())) + ")";
+                p.setFillRgb (0.36f, 0.42f, 0.52f);
+                p.drawText ("F2", 8.2f, kMarginX + 8.0f, cursorY + 9.0f, amHeader);
+                cursorY += 14.0f;
+            }
+
+            const float fontSize = 9.0f;
+            const float lineHeight = 13.0f;
+            for (const auto& memo : doc.audioMemos)
+            {
+                ensureSpace (lineHeight + 2.0f);
+                auto& p = pages.back();
+                const int sec = std::max (0, juce::roundToInt (memo.durationSeconds));
+                const juce::String dur = juce::String (sec / 60) + ":" + (sec % 60 < 10 ? "0" : "") + juce::String (sec % 60);
+                const juce::String line = "- " + (memo.label.trim().isNotEmpty() ? memo.label.trim() : "Audio Memo")
+                                        + " (" + dur + ", " + ImageCompressor::formatByteSize (memo.getByteSize()) + ")";
+                p.setFillRgb (0.20f, 0.25f, 0.34f);
+                p.drawText ("F1", fontSize, kMarginX + 12.0f, cursorY + fontSize,
+                            truncateToWidth (line, kContentW - 24.0f, fontSize, false));
                 cursorY += lineHeight;
             }
 

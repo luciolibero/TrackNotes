@@ -44,6 +44,12 @@ namespace
     const juce::Identifier kAnnTextProp ("text");
     const juce::Identifier kAnnStrokeProp ("strokeScale");
     const juce::Identifier kAnnPointsProp ("points");
+    const juce::Identifier kAudioMemosNode ("AudioMemos");
+    const juce::Identifier kAudioMemoNode ("Memo");
+    const juce::Identifier kMemoLabelProp ("label");
+    const juce::Identifier kMemoDurationProp ("durationSeconds");
+    const juce::Identifier kMemoSampleRateProp ("sampleRate");
+    const juce::Identifier kMemoPeaksProp ("peaks");
 } // namespace
 
 void NoteDocument::clear()
@@ -55,6 +61,7 @@ void NoteDocument::clear()
     tags.clear();
     checklist.clear();
     images.clear();
+    audioMemos.clear();
 }
 
 size_t NoteDocument::getTotalImageBytes() const noexcept
@@ -62,6 +69,14 @@ size_t NoteDocument::getTotalImageBytes() const noexcept
     size_t total = 0;
     for (const auto& img : images)
         total += img.getByteSize();
+    return total;
+}
+
+size_t NoteDocument::getTotalAudioMemoBytes() const noexcept
+{
+    size_t total = 0;
+    for (const auto& memo : audioMemos)
+        total += memo.getByteSize();
     return total;
 }
 
@@ -75,7 +90,9 @@ size_t NoteDocument::getEstimatedStateBytes() const noexcept
     for (const auto& item : checklist)
         total += 32 + item.text.getNumBytesAsUTF8();
     for (const auto& img : images)
-        total += 64 + img.caption.getNumBytesAsUTF8() + img.getByteSize();
+        total += 64 + img.caption.getNumBytesAsUTF8() + img.getByteSize() + img.annotations.size() * 80;
+    for (const auto& memo : audioMemos)
+        total += 64 + memo.label.getNumBytesAsUTF8() + memo.getByteSize();
     return total;
 }
 
@@ -86,7 +103,8 @@ bool NoteDocument::hasAnyMetadataOrContent() const noexcept
         || status != TrackStatus::None
         || ! tags.isEmpty()
         || ! checklist.empty()
-        || ! images.empty();
+        || ! images.empty()
+        || ! audioMemos.empty();
 }
 
 bool NoteDocument::addTag (const juce::String& rawTag)
@@ -299,6 +317,47 @@ int NoteDocument::recompressAllImages (CompressionPreset newPreset)
     return updatedCount;
 }
 
+AudioMemo* NoteDocument::findAudioMemoById (const juce::String& memoId) noexcept
+{
+    for (auto& memo : audioMemos)
+        if (memo.id == memoId)
+            return &memo;
+    return nullptr;
+}
+
+const AudioMemo* NoteDocument::findAudioMemoById (const juce::String& memoId) const noexcept
+{
+    for (const auto& memo : audioMemos)
+        if (memo.id == memoId)
+            return &memo;
+    return nullptr;
+}
+
+bool NoteDocument::removeAudioMemoById (const juce::String& memoId)
+{
+    auto it = std::remove_if (audioMemos.begin(), audioMemos.end(),
+                              [&] (const AudioMemo& m) { return m.id == memoId; });
+    if (it == audioMemos.end())
+        return false;
+
+    audioMemos.erase (it, audioMemos.end());
+    return true;
+}
+
+bool NoteDocument::renameAudioMemo (const juce::String& memoId, const juce::String& newLabel)
+{
+    if (auto* memo = findAudioMemoById (memoId))
+    {
+        const auto clean = newLabel.trim();
+        if (clean.isNotEmpty() && memo->label != clean)
+        {
+            memo->label = clean;
+            return true;
+        }
+    }
+    return false;
+}
+
 void NoteDocument::mergeFrom (const NoteDocument& other)
 {
     if (title.trim().isEmpty() && other.title.trim().isNotEmpty())
@@ -342,6 +401,14 @@ void NoteDocument::mergeFrom (const NoteDocument& other)
         if (copy.id.isEmpty() || findImageById (copy.id) != nullptr)
             copy.id = juce::Uuid().toString();
         images.push_back (std::move (copy));
+    }
+
+    for (const auto& srcMemo : other.audioMemos)
+    {
+        AudioMemo copy = srcMemo;
+        if (copy.id.isEmpty() || findAudioMemoById (copy.id) != nullptr)
+            copy.id = juce::Uuid().toString();
+        audioMemos.push_back (std::move (copy));
     }
 }
 
@@ -440,6 +507,39 @@ juce::MemoryBlock NoteDocument::serializeToMemoryBlock() const
         imagesTree.appendChild (node, nullptr);
     }
     root.appendChild (imagesTree, nullptr);
+
+    if (! audioMemos.empty())
+    {
+        juce::ValueTree memosTree (kAudioMemosNode);
+        for (const auto& memo : audioMemos)
+        {
+            if (! memo.isValid())
+                continue;
+
+            juce::ValueTree mNode (kAudioMemoNode);
+            mNode.setProperty (kIdProp, memo.id.isNotEmpty() ? memo.id : juce::Uuid().toString(), nullptr);
+            mNode.setProperty (kMemoLabelProp, memo.label, nullptr);
+            mNode.setProperty (kMemoDurationProp, memo.durationSeconds, nullptr);
+            mNode.setProperty (kMemoSampleRateProp, memo.sampleRate, nullptr);
+            mNode.setProperty (kAddedProp, memo.addedEpochMs, nullptr);
+            mNode.setProperty (kDataProp, juce::var (memo.oggData), nullptr);
+
+            if (! memo.waveformPeaks.empty())
+            {
+                juce::MemoryBlock pkBlock;
+                juce::MemoryOutputStream pkStream (pkBlock, false);
+                pkStream.writeInt (static_cast<int> (memo.waveformPeaks.size()));
+                for (float pk : memo.waveformPeaks)
+                    pkStream.writeFloat (pk);
+                pkStream.flush();
+                mNode.setProperty (kMemoPeaksProp, juce::var (pkBlock), nullptr);
+            }
+
+            memosTree.appendChild (mNode, nullptr);
+        }
+        if (memosTree.getNumChildren() > 0)
+            root.appendChild (memosTree, nullptr);
+    }
 
     juce::MemoryBlock output;
     juce::MemoryOutputStream stream (output, false);
@@ -608,6 +708,56 @@ bool NoteDocument::deserializeFromMemoryBlock (const void* data, int sizeInBytes
 
             if (img.isValid())
                 parsed.images.push_back (std::move (img));
+        }
+    }
+
+    auto memosTree = root.getChildWithName (kAudioMemosNode);
+    if (memosTree.isValid())
+    {
+        const int memoCount = memosTree.getNumChildren();
+        parsed.audioMemos.reserve (static_cast<size_t> (memoCount));
+        for (int mi = 0; mi < memoCount; ++mi)
+        {
+            auto mNode = memosTree.getChild (mi);
+            if (! mNode.hasType (kAudioMemoNode))
+                continue;
+
+            const auto dataVar = mNode.getProperty (kDataProp);
+            if (! dataVar.isBinaryData())
+                continue;
+
+            const auto* binBlock = dataVar.getBinaryData();
+            if (binBlock == nullptr || binBlock->getSize() == 0)
+                continue;
+
+            AudioMemo memo;
+            memo.id = mNode.getProperty (kIdProp, juce::Uuid().toString()).toString();
+            if (memo.id.isEmpty())
+                memo.id = juce::Uuid().toString();
+            memo.label = mNode.getProperty (kMemoLabelProp, juce::String ("Audio Memo")).toString();
+            memo.durationSeconds = static_cast<double> (mNode.getProperty (kMemoDurationProp, 0.0));
+            memo.sampleRate = static_cast<int> (mNode.getProperty (kMemoSampleRateProp, 24000));
+            memo.addedEpochMs = static_cast<juce::int64> (mNode.getProperty (kAddedProp, 0));
+            memo.oggData = *binBlock;
+
+            const auto pkVar = mNode.getProperty (kMemoPeaksProp);
+            if (pkVar.isBinaryData())
+            {
+                if (const auto* pkBlock = pkVar.getBinaryData())
+                {
+                    if (pkBlock->getSize() >= sizeof (int))
+                    {
+                        juce::MemoryInputStream pkIn (pkBlock->getData(), pkBlock->getSize(), false);
+                        const int pkCount = juce::jlimit (0, 256, pkIn.readInt());
+                        memo.waveformPeaks.reserve (static_cast<size_t> (pkCount));
+                        for (int pi = 0; pi < pkCount && ! pkIn.isExhausted(); ++pi)
+                            memo.waveformPeaks.push_back (juce::jlimit (0.04f, 1.0f, pkIn.readFloat()));
+                    }
+                }
+            }
+
+            if (memo.isValid())
+                parsed.audioMemos.push_back (std::move (memo));
         }
     }
 

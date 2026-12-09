@@ -1,10 +1,14 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+#include <algorithm>
+#include <cmath>
+
 TrackNotesAudioProcessor::TrackNotesAudioProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      recFifoBuffer (static_cast<size_t> (kRecFifoSize), 0.0f)
 {
     setLatencySamples (0);
     instanceNumber = tracknotes::InstanceRegistry::getInstance().registerProcessor (this);
@@ -12,6 +16,8 @@ TrackNotesAudioProcessor::TrackNotesAudioProcessor()
 
 TrackNotesAudioProcessor::~TrackNotesAudioProcessor()
 {
+    isRecording.store (false, std::memory_order_release);
+    isPlayingMemo.store (false, std::memory_order_release);
     tracknotes::InstanceRegistry::getInstance().unregisterProcessor (this);
     cancelPendingUpdate();
 }
@@ -21,9 +27,11 @@ const juce::String TrackNotesAudioProcessor::getName() const
     return JucePlugin_Name;
 }
 
-void TrackNotesAudioProcessor::prepareToPlay (double, int)
+void TrackNotesAudioProcessor::prepareToPlay (double sampleRate, int)
 {
     setLatencySamples (0);
+    if (sampleRate > 100.0)
+        currentSampleRate.store (sampleRate, std::memory_order_relaxed);
 }
 
 void TrackNotesAudioProcessor::releaseResources()
@@ -41,6 +49,73 @@ bool TrackNotesAudioProcessor::isBusesLayoutSupported (const BusesLayout& layout
     return ! mainOut.isDisabled();
 }
 
+template <typename SampleType>
+void TrackNotesAudioProcessor::processAudioMemoHooks (juce::AudioBuffer<SampleType>& buffer)
+{
+    audioHeartbeat.fetch_add (1, std::memory_order_relaxed);
+
+    const int numSamples = buffer.getNumSamples();
+    const int numInCh = std::min (getTotalNumInputChannels(), buffer.getNumChannels());
+    const int numOutCh = std::min (getTotalNumOutputChannels(), buffer.getNumChannels());
+
+    // 1) Optional lock-free capture from DAW track input
+    if (isRecording.load (std::memory_order_acquire) && numSamples > 0 && numInCh > 0)
+    {
+        float blockPeak = 0.0f;
+        const float chScale = 1.0f / static_cast<float> (numInCh);
+
+        int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+        recFifo.prepareToWrite (numSamples, start1, size1, start2, size2);
+
+        int srcIdx = 0;
+        auto writeSlice = [&] (int dstStart, int count)
+        {
+            for (int i = 0; i < count; ++i, ++srcIdx)
+            {
+                float mono = 0.0f;
+                for (int ch = 0; ch < numInCh; ++ch)
+                    mono += static_cast<float> (buffer.getSample (ch, srcIdx)) * chScale;
+                recFifoBuffer[static_cast<size_t> (dstStart + i)] = mono;
+                blockPeak = std::max (blockPeak, std::abs (mono));
+            }
+        };
+
+        if (size1 > 0) writeSlice (start1, size1);
+        if (size2 > 0) writeSlice (start2, size2);
+        recFifo.finishedWrite (size1 + size2);
+
+        const float prevPeak = recPeakLevel.load (std::memory_order_relaxed);
+        recPeakLevel.store (std::max (blockPeak, prevPeak * 0.85f), std::memory_order_relaxed);
+    }
+
+    // 2) Optional non-blocking playback mix onto DAW track output (0-latency bit-exact pass-through when idle)
+    if (isPlayingMemo.load (std::memory_order_acquire) && numSamples > 0 && numOutCh > 0)
+    {
+        const juce::SpinLock::ScopedTryLockType tryLock (playbackSwapLock);
+        if (tryLock.isLocked())
+        {
+            const int totalLen = static_cast<int> (playbackSamples.size());
+            int pos = playbackPos.load (std::memory_order_relaxed);
+
+            if (pos < totalLen)
+            {
+                const int toPlay = std::min (numSamples, totalLen - pos);
+                for (int ch = 0; ch < numOutCh; ++ch)
+                {
+                    auto* dst = buffer.getWritePointer (ch);
+                    for (int i = 0; i < toPlay; ++i)
+                        dst[i] += static_cast<SampleType> (playbackSamples[static_cast<size_t> (pos + i)] * 0.85f);
+                }
+                pos += toPlay;
+                playbackPos.store (pos, std::memory_order_relaxed);
+            }
+
+            if (pos >= totalLen)
+                isPlayingMemo.store (false, std::memory_order_release);
+        }
+    }
+}
+
 void TrackNotesAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                                              juce::MidiBuffer&)
 {
@@ -51,6 +126,8 @@ void TrackNotesAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     for (int ch = totalNumInputChannels; ch < totalNumOutputChannels; ++ch)
         buffer.clear (ch, 0, buffer.getNumSamples());
+
+    processAudioMemoHooks (buffer);
 }
 
 void TrackNotesAudioProcessor::processBlock (juce::AudioBuffer<double>& buffer,
@@ -63,6 +140,8 @@ void TrackNotesAudioProcessor::processBlock (juce::AudioBuffer<double>& buffer,
 
     for (int ch = totalNumInputChannels; ch < totalNumOutputChannels; ++ch)
         buffer.clear (ch, 0, buffer.getNumSamples());
+
+    processAudioMemoHooks (buffer);
 }
 
 void TrackNotesAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer,
@@ -93,6 +172,8 @@ void TrackNotesAudioProcessor::setStateInformation (const void* data, int sizeIn
     tracknotes::NoteDocument loaded;
     if (! tracknotes::NoteDocument::deserializeFromMemoryBlock (data, sizeInBytes, loaded))
         return;
+
+    stopAudioMemoPlayback();
 
     {
         const juce::ScopedLock lock (stateLock);
@@ -200,6 +281,24 @@ void TrackNotesAudioProcessor::setNotes (const juce::String& newNotes, bool noti
         if (notifyLocalEditors)
             triggerAsyncUpdate();
     }
+}
+
+void TrackNotesAudioProcessor::appendQuickNote (const juce::String& noteText, bool notifyLocalEditors)
+{
+    const auto clean = noteText.trim();
+    if (clean.isEmpty())
+        return;
+
+    {
+        const juce::ScopedLock lock (stateLock);
+        if (document.notes.trim().isNotEmpty())
+            document.notes << "\n";
+        document.notes << "[" << juce::Time::getCurrentTime().formatted ("%H:%M") << "] " << clean;
+    }
+
+    notifyHostStateChanged();
+    if (notifyLocalEditors)
+        triggerAsyncUpdate();
 }
 
 void TrackNotesAudioProcessor::setCompressionPreset (tracknotes::CompressionPreset preset)
@@ -389,6 +488,47 @@ tracknotes::CompressedImageResult TrackNotesAudioProcessor::addImageFromFile (co
     return compressed;
 }
 
+tracknotes::CompressedImageResult TrackNotesAudioProcessor::addImageFromMemory (const void* data,
+                                                                                size_t sizeBytes,
+                                                                                const juce::String& caption,
+                                                                                juce::String* outImageId,
+                                                                                bool notifyLocalEditors)
+{
+    tracknotes::CompressionPreset preset = tracknotes::CompressionPreset::Balanced;
+    {
+        const juce::ScopedLock lock (stateLock);
+        preset = document.compressionPreset;
+    }
+
+    auto compressed = tracknotes::ImageCompressor::compressFromMemory (data, sizeBytes, preset);
+    if (! compressed.success)
+        return compressed;
+
+    tracknotes::NoteImage img;
+    img.id = juce::Uuid().toString();
+    img.caption = caption.trim().isNotEmpty()
+                      ? caption.trim()
+                      : (tracknotes::tr ("Foto da telefono ", "Phone photo ")
+                         + juce::Time::getCurrentTime().formatted ("%H:%M"));
+    img.width = compressed.width;
+    img.height = compressed.height;
+    img.addedEpochMs = juce::Time::currentTimeMillis();
+    img.jpegData = compressed.jpegData;
+
+    if (outImageId != nullptr)
+        *outImageId = img.id;
+
+    {
+        const juce::ScopedLock lock (stateLock);
+        document.images.push_back (std::move (img));
+    }
+
+    notifyHostStateChanged();
+    if (notifyLocalEditors)
+        triggerAsyncUpdate();
+    return compressed;
+}
+
 bool TrackNotesAudioProcessor::updateImageCaption (const juce::String& imageId,
                                                    const juce::String& newCaption)
 {
@@ -484,6 +624,234 @@ int TrackNotesAudioProcessor::recompressAllImages (tracknotes::CompressionPreset
     return count;
 }
 
+bool TrackNotesAudioProcessor::addAudioMemoFromFile (const juce::File& file,
+                                                     juce::String* outError,
+                                                     bool notifyLocalEditors)
+{
+    tracknotes::AudioMemo memo;
+    if (! tracknotes::AudioMemoCodec::importAudioFile (file, memo, outError))
+        return false;
+
+    {
+        const juce::ScopedLock lock (stateLock);
+        document.audioMemos.push_back (std::move (memo));
+    }
+
+    notifyHostStateChanged();
+    if (notifyLocalEditors)
+        triggerAsyncUpdate();
+    return true;
+}
+
+bool TrackNotesAudioProcessor::addAudioMemoFromMemory (const void* data,
+                                                       size_t sizeBytes,
+                                                       const juce::String& fileExtensionHint,
+                                                       const juce::String& label,
+                                                       juce::String* outError,
+                                                       bool notifyLocalEditors)
+{
+    tracknotes::AudioMemo memo;
+    if (! tracknotes::AudioMemoCodec::importAudioMemory (data, sizeBytes, fileExtensionHint, label, memo, outError))
+        return false;
+
+    {
+        const juce::ScopedLock lock (stateLock);
+        document.audioMemos.push_back (std::move (memo));
+    }
+
+    notifyHostStateChanged();
+    if (notifyLocalEditors)
+        triggerAsyncUpdate();
+    return true;
+}
+
+bool TrackNotesAudioProcessor::removeAudioMemo (const juce::String& memoId)
+{
+    if (getPlayingAudioMemoId() == memoId)
+        stopAudioMemoPlayback();
+
+    bool removed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        removed = document.removeAudioMemoById (memoId);
+    }
+
+    if (removed)
+        notifyHostStateChanged();
+
+    return removed;
+}
+
+bool TrackNotesAudioProcessor::renameAudioMemo (const juce::String& memoId, const juce::String& newLabel)
+{
+    bool renamed = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        renamed = document.renameAudioMemo (memoId, newLabel);
+    }
+
+    if (renamed)
+        notifyHostStateChanged();
+
+    return renamed;
+}
+
+void TrackNotesAudioProcessor::startRecordingFromDawTrack()
+{
+    stopAudioMemoPlayback();
+    isRecording.store (false, std::memory_order_release);
+
+    {
+        const juce::ScopedLock rl (recAccumLock);
+        recSampleRate = std::max (8000.0, currentSampleRate.load (std::memory_order_relaxed));
+        recAccumulator.clear();
+        recAccumulator.reserve (static_cast<size_t> (recSampleRate * 10.0));
+    }
+
+    recFifo.reset();
+    recPeakLevel.store (0.0f, std::memory_order_relaxed);
+    isRecording.store (true, std::memory_order_release);
+}
+
+void TrackNotesAudioProcessor::drainRecordingFifo()
+{
+    const int ready = recFifo.getNumReady();
+    if (ready <= 0)
+        return;
+
+    int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+    recFifo.prepareToRead (ready, start1, size1, start2, size2);
+
+    bool hitLimit = false;
+    {
+        const juce::ScopedLock rl (recAccumLock);
+        const size_t maxSamples = static_cast<size_t> (tracknotes::AudioMemoCodec::kMaxDurationSeconds * recSampleRate);
+
+        auto appendSlice = [&] (int s, int count)
+        {
+            if (count <= 0 || recAccumulator.size() >= maxSamples)
+                return;
+            const size_t avail = std::min (static_cast<size_t> (count), maxSamples - recAccumulator.size());
+            recAccumulator.insert (recAccumulator.end(),
+                                   recFifoBuffer.begin() + s,
+                                   recFifoBuffer.begin() + s + static_cast<std::ptrdiff_t> (avail));
+        };
+
+        appendSlice (start1, size1);
+        appendSlice (start2, size2);
+        hitLimit = (recAccumulator.size() >= maxSamples);
+    }
+
+    recFifo.finishedRead (size1 + size2);
+
+    if (hitLimit)
+        isRecording.store (false, std::memory_order_release);
+}
+
+bool TrackNotesAudioProcessor::stopRecordingFromDawTrack (const juce::String& label, juce::String* outError)
+{
+    isRecording.store (false, std::memory_order_release);
+    recPeakLevel.store (0.0f, std::memory_order_relaxed);
+    drainRecordingFifo();
+
+    std::vector<float> captured;
+    double sr = 48000.0;
+    {
+        const juce::ScopedLock rl (recAccumLock);
+        captured.swap (recAccumulator);
+        sr = recSampleRate;
+    }
+
+    if (captured.size() < 400)
+    {
+        if (outError != nullptr)
+            *outError = tracknotes::tr ("Nessun segnale audio ricevuto dalla traccia DAW (attiva monitor/play).",
+                                        "No audio signal captured from DAW track (enable input monitoring or play).");
+        return false;
+    }
+
+    tracknotes::AudioMemo memo;
+    if (! tracknotes::AudioMemoCodec::encodeMonoBufferToOgg (captured.data(),
+                                                             static_cast<int> (captured.size()),
+                                                             sr,
+                                                             label,
+                                                             memo,
+                                                             outError))
+    {
+        return false;
+    }
+
+    {
+        const juce::ScopedLock lock (stateLock);
+        document.audioMemos.push_back (std::move (memo));
+    }
+
+    notifyHostStateChanged();
+    return true;
+}
+
+double TrackNotesAudioProcessor::getCurrentRecordingSeconds() const noexcept
+{
+    const juce::ScopedLock rl (recAccumLock);
+    return recSampleRate > 100.0 ? (static_cast<double> (recAccumulator.size()) / recSampleRate) : 0.0;
+}
+
+bool TrackNotesAudioProcessor::playAudioMemo (const juce::String& memoId)
+{
+    juce::MemoryBlock oggCopy;
+    {
+        const juce::ScopedLock lock (stateLock);
+        const auto* memo = document.findAudioMemoById (memoId);
+        if (memo == nullptr || ! memo->isValid())
+            return false;
+        oggCopy = memo->oggData;
+    }
+
+    const double sr = std::max (8000.0, currentSampleRate.load (std::memory_order_relaxed));
+    std::vector<float> decoded;
+    if (! tracknotes::AudioMemoCodec::decodeOggToMonoBuffer (oggCopy, sr, decoded) || decoded.empty())
+        return false;
+
+    {
+        const juce::SpinLock::ScopedLockType sl (playbackSwapLock);
+        playbackSamples = std::move (decoded);
+        playbackLength.store (static_cast<int> (playbackSamples.size()), std::memory_order_relaxed);
+        playbackPos.store (0, std::memory_order_relaxed);
+        activePlayingMemoId = memoId;
+        isPlayingMemo.store (true, std::memory_order_release);
+    }
+
+    return true;
+}
+
+void TrackNotesAudioProcessor::stopAudioMemoPlayback()
+{
+    isPlayingMemo.store (false, std::memory_order_release);
+    const juce::SpinLock::ScopedLockType sl (playbackSwapLock);
+    playbackPos.store (0, std::memory_order_relaxed);
+    activePlayingMemoId.clear();
+}
+
+juce::String TrackNotesAudioProcessor::getPlayingAudioMemoId() const
+{
+    if (! isPlayingMemo.load (std::memory_order_acquire))
+        return {};
+    const juce::SpinLock::ScopedLockType sl (const_cast<juce::SpinLock&> (playbackSwapLock));
+    return activePlayingMemoId;
+}
+
+float TrackNotesAudioProcessor::getAudioMemoPlaybackProgress() const noexcept
+{
+    if (! isPlayingMemo.load (std::memory_order_acquire))
+        return 0.0f;
+    const int len = playbackLength.load (std::memory_order_relaxed);
+    if (len <= 0)
+        return 0.0f;
+    return juce::jlimit (0.0f, 1.0f,
+                         static_cast<float> (playbackPos.load (std::memory_order_relaxed))
+                             / static_cast<float> (len));
+}
+
 bool TrackNotesAudioProcessor::exportDocumentToFile (const juce::File& file) const
 {
     const juce::ScopedLock lock (stateLock);
@@ -495,6 +863,8 @@ bool TrackNotesAudioProcessor::importDocumentFromFile (const juce::File& file, b
     tracknotes::NoteDocument loaded;
     if (! tracknotes::NoteDocument::loadFromFile (file, loaded))
         return false;
+
+    stopAudioMemoPlayback();
 
     {
         const juce::ScopedLock lock (stateLock);
@@ -510,6 +880,8 @@ bool TrackNotesAudioProcessor::importDocumentFromFile (const juce::File& file, b
 
 void TrackNotesAudioProcessor::clearDocument()
 {
+    stopAudioMemoPlayback();
+
     {
         const juce::ScopedLock lock (stateLock);
         document.clear();

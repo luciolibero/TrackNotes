@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AudioMemo.h"
 #include "ImageCompressor.h"
 #include "Localization.h"
 #include "NoteImage.h"
@@ -75,10 +76,12 @@ public:
     juce::StringArray tags;
     std::vector<ChecklistItem> checklist;
     std::vector<NoteImage> images;
+    std::vector<AudioMemo> audioMemos;
 
     void clear();
 
     size_t getTotalImageBytes() const noexcept;
+    size_t getTotalAudioMemoBytes() const noexcept;
     size_t getEstimatedStateBytes() const noexcept;
 
     bool hasAnyMetadataOrContent() const noexcept;
@@ -103,6 +106,12 @@ public:
     bool removeImageById (const juce::String& imageId);
     bool moveImage (size_t fromIndex, size_t toIndex);
     bool rotateImageById90CW (const juce::String& imageId);
+
+    // Audio memo helpers
+    AudioMemo* findAudioMemoById (const juce::String& memoId) noexcept;
+    const AudioMemo* findAudioMemoById (const juce::String& memoId) const noexcept;
+    bool removeAudioMemoById (const juce::String& memoId);
+    bool renameAudioMemo (const juce::String& memoId, const juce::String& newLabel);
 
     int recompressAllImages (CompressionPreset newPreset);
     void mergeFrom (const NoteDocument& other);

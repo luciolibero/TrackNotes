@@ -2,6 +2,7 @@
 
 #include "Model/Localization.h"
 #include "PluginProcessor.h"
+#include "UI/AudioMemoPanel.h"
 #include "UI/ChecklistPanel.h"
 #include "UI/HelpOverlay.h"
 #include "UI/ImageGalleryComponent.h"
@@ -10,6 +11,7 @@
 #include "UI/SettingsBar.h"
 #include "UI/TagBarComponent.h"
 #include "UI/Theme.h"
+#include "UI/WifiQrOverlay.h"
 
 #include <memory>
 
@@ -18,7 +20,7 @@ class TrackNotesAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                              private TrackNotesAudioProcessor::Listener,
                                              private tracknotes::InstanceRegistry::Listener,
                                              private tracknotes::Localization::Listener,
-                                             private juce::Timer
+                                             private juce::MultiTimer
 {
 public:
     explicit TrackNotesAudioProcessorEditor (TrackNotesAudioProcessor&);
@@ -29,6 +31,8 @@ public:
     void resized() override;
 
     void showHelpOverlay();
+    void showWifiQrOverlay();
+    void hideWifiQrOverlay();
     void openLightboxForImage (size_t imageIndex);
     void setSessionViewActive (bool active);
     bool isSessionViewActive() const noexcept { return sessionViewActive; }
@@ -40,11 +44,14 @@ public:
     void filesDropped (const juce::StringArray& files, int x, int y) override;
 
 private:
+    static constexpr int kHostDebounceTimerId = 1;
+    static constexpr int kAudioPollTimerId = 2;
+
     void documentChangedFromHost() override;
     void instanceCountChanged (size_t totalInstances) override;
     void sessionDataChanged() override;
     void languageChanged (tracknotes::Language newLanguage) override;
-    void timerCallback() override;
+    void timerCallback (int timerID) override;
 
     void syncFromProcessor();
     void refreshAllLanguageStrings();
@@ -54,6 +61,10 @@ private:
     void showTemplateMenu();
     void promptSaveCustomTemplate();
     void applyTemplateWithMode (const tracknotes::StudioTemplate& tpl, bool replaceExisting);
+
+    void toggleDawAudioRecording();
+    void openImportAudioChooser();
+    void openExportAudioWavChooser (const tracknotes::AudioMemo& memo);
 
     void openAddImageChooser();
     void handleDroppedOrSelectedFiles (const juce::Array<juce::File>& files);
@@ -85,6 +96,7 @@ private:
     tracknotes::ChecklistPanel checklistPanel;
 
     tracknotes::ImageGalleryComponent gallery;
+    tracknotes::AudioMemoPanel audioMemoPanel;
 
     // Session Overview View
     tracknotes::SessionOverviewComponent sessionOverview;
@@ -92,6 +104,7 @@ private:
 
     // Overlays
     tracknotes::ImageLightbox lightbox;
+    tracknotes::WifiQrOverlay wifiQrOverlay;
     tracknotes::HelpOverlay helpOverlay;
     int lightboxTargetInstanceNum = 0;
 
@@ -105,6 +118,7 @@ private:
     bool isDragOver = false;
     bool pendingHostNotify = false;
     bool isSyncingUi = false;
+    uint64_t lastAudioHeartbeat = 0;
 
     std::unique_ptr<juce::FileChooser> activeChooser;
 

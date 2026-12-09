@@ -141,12 +141,14 @@ jobs:
         run: |
           ls -lh release-assets
           cat << 'EOF' > release_notes.md
-          ## TrackNotes — by CQLab (VST3 / AU / AAX / Standalone)
+          ## TrackNotes by CQLab (VST3 / AU / AAX / Standalone)
 
           Plugin audio multipiattaforma per annotare note testuali e foto dei settaggi direttamente sulle tracce della tua DAW, con salvataggio nativo nel file di sessione della DAW e pass-through audio a latenza zero.
 
           ### Funzionalità incluse
           - **Formati compilati**: **VST3**, **AU** (macOS), **AAX** (macOS & Windows per Pro Tools) e **Standalone**.
+          - **Live Room Wi-Fi QR multi-traccia da smartphone (`v2.0.0`)**: clicca **`QR`**, inquadra con iPhone/Android sulla stessa Wi-Fi (**zero cloud, zero app**, token casuale monouso + auto-stop 15 min), scegli la traccia DAW dal telefono e invia foto, note vocali e testo direttamente dalla sala ripresa!
+          - **Note vocali / Audio Memo integrati (`v2.0.0`)**: registra dal bus audio della traccia DAW (`Rec DAW`), importa/trascina `.wav/.mp3/.m4a/.ogg/.flac` o invia dal telefono via QR; compressione automatica **Ogg Vorbis 24 kHz mono** (max 60s), waveform con riproduzione lock-free sul bus DAW ed export **`WAV`**.
           - **Annotazioni grafiche vettoriali sulle foto (`v1.4.0`)**: disegna **Frecce**, **Cerchi**, **Box**, **Etichette testo** (*es. Gain 6.5, Fase INV*) e **Matita libera** in 4 colori ad alto contrasto nel Lightbox (non distruttive, con **Undo `Ctrl+Z`**, rotazione automatica 90°, visibili sulle miniature ed esportate nitide in **Salva JPG** e nel **PDF di sessione**).
           - **Template da studio & Template personalizzati (`v1.3.0`)**: 6 template pronti per la sala (*Batteria, Chitarra, Basso, Voce, Synth/Outboard, Mix*) + salvataggio dei propri template personalizzati riutilizzabili in tutte le DAW.
           - **Stato traccia, Tag rapidi & Checklist recall (`v1.3.0`)**: stato (*Da registrare / In corso / Da rifare / OK*), tag cliccabili e checklist spuntabile salvati nella DAW e inclusi nel PDF.
@@ -175,7 +177,7 @@ jobs:
 
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "TrackNotes $GITHUB_REF_NAME — by CQLab" \
+            --title "TrackNotes by CQLab $GITHUB_REF_NAME" \
             --notes-file release_notes.md \
             "release-assets/TrackNotes-macOS-VST3-AU-AAX.zip#TrackNotes-macOS-VST3-AU-AAX.zip (macOS Universal VST3 + AU + AAX + Installer)" \
             "release-assets/TrackNotes-Windows-VST3-AAX.zip#TrackNotes-Windows-VST3-AAX.zip (Windows x64 VST3 + AAX + Standalone)" \

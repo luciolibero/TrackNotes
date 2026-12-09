@@ -63,6 +63,15 @@ SettingsBar::SettingsBar()
     importButton.onClick = [this] { showImportMenu(); };
     addAndMakeVisible (importButton);
 
+    qrButton.setColour (juce::TextButton::buttonColourId, theme::success.withAlpha (0.22f));
+    qrButton.setColour (juce::TextButton::textColourOffId, theme::success);
+    qrButton.onClick = [this]
+    {
+        if (onQrClicked)
+            onQrClicked();
+    };
+    addAndMakeVisible (qrButton);
+
     langButton.onClick = [this]
     {
         if (onLanguageToggleClicked)
@@ -110,6 +119,10 @@ void SettingsBar::refreshLanguage()
     importButton.setButtonText (tr ("Importa", "Import"));
     importButton.setTooltip (tr ("Importa una scheda .tracknotes da un altro progetto",
                                  "Import a .tracknotes card from another project"));
+
+    qrButton.setButtonText ("QR");
+    qrButton.setTooltip (tr ("Live Room Wi-Fi QR: invia foto, note vocali e testo dallo smartphone a qualsiasi traccia DAW",
+                             "Live Room Wi-Fi QR: send photos, voice memos & notes from your phone to any DAW track"));
 
     langButton.setButtonText (Localization::getInstance().isEnglish() ? "EN" : "IT");
     langButton.setTooltip (tr ("Cambia lingua interfaccia (Italiano / English)",
@@ -168,7 +181,7 @@ void SettingsBar::paint (juce::Graphics& g)
 
     if (isSessionView)
     {
-        auto titleArea = getLocalBounds().withTrimmedLeft (230).withTrimmedRight (240);
+        auto titleArea = getLocalBounds().withTrimmedLeft (230).withTrimmedRight (285);
         g.setColour (theme::textPrimary);
         g.setFont (juce::Font (juce::FontOptions (14.0f, juce::Font::bold)));
         g.drawFittedText (tr ("Panoramica Live Sessione DAW — modifica, filtra ed esporta",
@@ -185,31 +198,34 @@ void SettingsBar::resized()
     const int gap = 6;
 
     // View mode toggle tabs
-    trackViewButton.setBounds (area.removeFromLeft (64));
+    trackViewButton.setBounds (area.removeFromLeft (62));
     area.removeFromLeft (4);
-    sessionViewButton.setBounds (area.removeFromLeft (94));
+    sessionViewButton.setBounds (area.removeFromLeft (92));
     area.removeFromLeft (gap + 2);
 
     // Right controls
-    auto helpArea = area.removeFromRight (30);
+    auto helpArea = area.removeFromRight (28);
     area.removeFromRight (gap);
-    auto langArea = area.removeFromRight (34);
+    auto langArea = area.removeFromRight (32);
     area.removeFromRight (gap);
-    auto importArea = area.removeFromRight (64);
+    auto qrArea = area.removeFromRight (38);
     area.removeFromRight (gap);
-    auto exportArea = area.removeFromRight (64);
+    auto importArea = area.removeFromRight (60);
+    area.removeFromRight (gap);
+    auto exportArea = area.removeFromRight (60);
     area.removeFromRight (gap + 2);
 
     helpButton.setBounds (helpArea);
     langButton.setBounds (langArea);
+    qrButton.setBounds (qrArea);
     importButton.setBounds (importArea);
     exportButton.setBounds (exportArea);
 
     if (! isSessionView)
     {
-        auto recompArea = area.removeFromRight (62);
+        auto recompArea = area.removeFromRight (58);
         area.removeFromRight (gap);
-        auto presetArea = area.removeFromRight (138);
+        auto presetArea = area.removeFromRight (132);
         area.removeFromRight (gap);
 
         recompressButton.setBounds (recompArea);

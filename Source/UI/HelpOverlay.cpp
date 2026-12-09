@@ -36,10 +36,10 @@ namespace
             "Drop photos or click '+ Add' (auto-EXIF + 3 presets). In Lightbox: 500% zoom, 90° rotate, Arrow/Circle/Box/Text/Draw tools (exported to JPG & PDF!)."
         },
         {
-            "4. Export PDF della sessione & schede (.tracknotes)",
-            "Esporta in 1 clic un PDF A4 multipagina (completo o filtrato per stato) con note, tag, checklist e foto, oppure condividi schede .tracknotes.",
-            "4. Session PDF Export & Portable Cards (.tracknotes)",
-            "Export a multi-page A4 Recall PDF (full session or filtered by status) with notes, tags, checklist and photos, or share .tracknotes cards."
+            "4. Live Room QR Wi-Fi, Audio Memo & Export PDF (v2.0.0)",
+            "Clicca 'QR' per inviare foto, note vocali e testo dallo smartphone a qualsiasi traccia (Wi-Fi locale, zero cloud), registra Audio Memo dal bus DAW ed esporta il PDF!",
+            "4. Live Room Wi-Fi QR, Audio Memos & Session PDF (v2.0.0)",
+            "Click 'QR' to send photos, voice memos & notes from your phone to any DAW track (local Wi-Fi, zero cloud), record DAW bus Audio Memos, and export Session PDFs!"
         }
     };
 
@@ -153,8 +153,7 @@ void HelpOverlay::paint (juce::Graphics& g)
 
     g.setColour (theme::textSecondary);
     g.setFont (juce::Font (juce::FontOptions (11.5f)));
-    g.drawText (tr ("di CQLab  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.4.0",
-                    "by CQLab  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.4.0"),
+    g.drawText (juce::String::fromUTF8 ("TrackNotes by CQLab  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v2.0.0"),
                 titleArea,
                 juce::Justification::centredLeft, false);
 

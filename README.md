@@ -1,6 +1,6 @@
-# TrackNotes — CQLab
+# TrackNotes by CQLab
 
-Plugin audio multipiattaforma (**VST3**, **AU** su macOS, **AAX** per Pro Tools e **Standalone**) realizzato in **C++17 / JUCE 8** a nome **CQLab** (produttore nella DAW: `CQLab`, Bundle ID: `com.lucioardito.tracknotes`) per annotare note testuali e allegare foto dei settaggi direttamente sulle tracce della tua DAW.
+Plugin audio multipiattaforma (**VST3**, **AU** su macOS, **AAX** per Pro Tools e **Standalone**) realizzato in **C++17 / JUCE 8** da **CQLab** (produttore nella DAW: `CQLab`, Bundle ID: `com.lucioardito.tracknotes`) per annotare note testuali e allegare foto dei settaggi direttamente sulle tracce della tua DAW.
 
 Tutte le informazioni — titolo, testo e immagini compresse — vengono serializzate **direttamente nello stato binario del plugin salvato nel file di progetto della DAW** (`.als`, `.logicx`, `.ptx`, `.cpr`, `.rpp`, `.song`, ecc.), così da poter essere richiamate in qualsiasi momento in futuro senza dipendere da cartelle o file esterni.
 
@@ -11,6 +11,12 @@ Tutte le informazioni — titolo, testo e immagini compresse — vengono seriali
 
 ## Funzionalità principali
 
+- **Live Room Companion — Import Wi-Fi QR multi-traccia da smartphone (`v2.0.0`)**:
+  - Pulsante **`QR`** nella barra superiore: avvia un mini-server HTTP locale sulla tua rete Wi-Fi (**zero cloud, zero app da installare**, token casuale monouso e auto-spegnimento dopo 15 minuti di inattività).
+  - Scansionando il QR con iPhone o Android apri una pagina mobile scura da cui puoi **scegliere su quale traccia TrackNotes della DAW inviare**, scattare foto di microfonazioni/ampli, inviare note vocali o aggiungere note testuali rapide direttamente dalla sala ripresa!
+- **Note vocali / Audio Memo integrati nella traccia (`v2.0.0`)**:
+  - Tripla acquisizione senza conflitti ASIO/CoreAudio: **(1)** registra direttamente dal bus audio della traccia DAW (`Rec DAW`), **(2)** Drag & Drop / Import di file audio (`.wav`, `.mp3`, `.m4a`, `.ogg`, `.flac`, `.aiff`), **(3)** invio dallo smartphone via QR Wi-Fi.
+  - Compressione automatica in **Ogg Vorbis 24 kHz mono** (max 60s, ~6–10 KB/s), anteprima waveform con riproduzione lock-free sul bus DAW, salvataggio nativo nel progetto e pulsante **`WAV`** per esportare.
 - **Salvataggio nativo nel progetto DAW**: implementa `getStateInformation` / `setStateInformation` con formato binario versionato (`TNOT`) senza overhead Base64 e notifica automatica alla DAW (`updateHostDisplay`) quando il contenuto cambia.
 - **Pass-through audio trasparente (0 latenza)**: il thread audio non esegue allocazioni né lock, supporta elaborazione `float` e `double` e qualsiasi configurazione simmetrica di canali (Mono, Stereo, 5.1, ecc.).
 - **Compressione e ridimensionamento automatico delle immagini**:
