@@ -147,6 +147,7 @@ jobs:
 
           ### Funzionalità incluse
           - **Formati compilati**: **VST3**, **AU** (macOS), **AAX** (macOS & Windows per Pro Tools) e **Standalone**.
+          - **Annotazioni grafiche vettoriali sulle foto (`v1.4.0`)**: disegna **Frecce**, **Cerchi**, **Box**, **Etichette testo** (*es. Gain 6.5, Fase INV*) e **Matita libera** in 4 colori ad alto contrasto nel Lightbox (non distruttive, con **Undo `Ctrl+Z`**, rotazione automatica 90°, visibili sulle miniature ed esportate nitide in **Salva JPG** e nel **PDF di sessione**).
           - **Template da studio & Template personalizzati (`v1.3.0`)**: 6 template pronti per la sala (*Batteria, Chitarra, Basso, Voce, Synth/Outboard, Mix*) + salvataggio dei propri template personalizzati riutilizzabili in tutte le DAW.
           - **Stato traccia, Tag rapidi & Checklist recall (`v1.3.0`)**: stato (*Da registrare / In corso / Da rifare / OK*), tag cliccabili e checklist spuntabile salvati nella DAW e inclusi nel PDF.
           - **Panoramica Live Sessione (`Sessione (N)`, `v1.3.0`)**: cerca, filtra per stato/tag, visualizza foto e modifica in tempo reale qualsiasi istanza TrackNotes della sessione DAW da un'unica finestra.

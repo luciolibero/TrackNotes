@@ -84,6 +84,8 @@ public:
     tracknotes::CompressedImageResult addImageFromFile (const juce::File& file,
                                                         juce::String* outImageId = nullptr);
     bool updateImageCaption (const juce::String& imageId, const juce::String& newCaption);
+    bool setImageAnnotations (const juce::String& imageId,
+                              const std::vector<tracknotes::PhotoAnnotation>& annotations);
     bool removeImage (const juce::String& imageId);
     bool moveImage (size_t fromIndex, size_t toIndex);
     bool rotateImage90CW (const juce::String& imageId);

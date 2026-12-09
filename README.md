@@ -18,9 +18,10 @@ Tutte le informazioni — titolo, testo e immagini compresse — vengono seriali
   - **Bilanciato** *(predefinito)*: max `1600 px`, JPEG 78% (~100–250 KB — ideale per leggere scritte e posizioni dei potenziometri)
   - **Alta**: max `2400 px`, JPEG 88%
   - Pulsante **Ricomp.** per ricomprimere tutte le immagini già inserite cambiando preset, e contatore in tempo reale dell'ingombro nello stato della DAW.
-- **Galleria e Lightbox con Zoom**:
+- **Galleria, Lightbox con Zoom & Annotazioni grafiche vettoriali (`v1.4.0`)**:
   - Drag & drop diretto sul plugin (immagini PNG/JPG/GIF/BMP/TIFF o schede `.tracknotes`) oppure selettore file asincrono, con **correzione automatica dell'orientamento EXIF** per le foto da smartphone.
-  - Anteprima a schermo intero con zoom fino a 500% (rotella mouse / doppio clic), pan tramite trascinamento, **rotazione 90° (`Ruota`)**, didascalie editabili, riordinamento, eliminazione e **Salva JPG** per estrarre una singola immagine su disco.
+  - Anteprima a schermo intero con zoom fino a 500% (rotella mouse / doppio clic), pan tramite trascinamento, **rotazione 90° (`Ruota`)**, didascalie editabili, riordinamento, eliminazione e **Salva JPG**.
+  - **Strumenti di annotazione non distruttivi** sopra la foto: **Freccia**, **Cerchio**, **Box**, **Etichetta testo** (*es. `Gain 6.5`, `Fase INV`, `3 cm`*) e **Matita libera** in 4 colori ad alto contrasto + **Undo (`Ctrl+Z`)** e **Pulisci**. Le annotazioni ruotano automaticamente con `Ruota 90°`, si vedono sulle miniature e vengono esportate nitide sia in **`Salva JPG`** che nel **PDF di sessione**!
 - **Template da studio rapidi & Template personalizzati (`v1.3.0`)**:
   - 6 template integrati pronti per la sala (*Batteria / Live Room, Chitarra / Ampli & Cab, Basso / Ampli + DI, Voce / Vocal Chain, Synth / Outboard Rack, Note di Mix*).
   - Funzione **`Salva scheda corrente come mio template...`** (`.tnplate` salvati localmente sul computer e condivisi tra tutte le tue DAW e progetti futuri).

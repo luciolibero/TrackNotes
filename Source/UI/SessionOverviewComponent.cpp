@@ -166,10 +166,13 @@ class SessionOverviewComponent::MiniPhotoThumb final : public juce::Component,
 public:
     MiniPhotoThumb (const NoteImage& img, size_t idx, std::function<void (size_t)> onOpen)
         : caption (img.caption),
-          decoded (ImageCompressor::decodeFromMemory (img.jpegData)),
           index (idx),
           openCallback (std::move (onOpen))
     {
+        auto raw = ImageCompressor::decodeFromMemory (img.jpegData);
+        decoded = img.annotations.empty()
+                      ? raw
+                      : PhotoAnnotationRenderer::renderAnnotatedImage (raw, img.annotations);
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
         setTooltip (caption.isNotEmpty() ? caption : tr ("Apri foto nel Lightbox", "Open photo in Lightbox"));
     }
@@ -527,10 +530,11 @@ void SessionOverviewComponent::rebuildPhotoStrip (const std::vector<NoteImage>& 
     photoThumbs.clear();
     for (size_t i = 0; i < images.size(); ++i)
     {
-        auto thumb = std::make_unique<MiniPhotoThumb> (images[i], i, [this, images] (size_t idx)
+        const int targetInst = selectedInstanceNum;
+        auto thumb = std::make_unique<MiniPhotoThumb> (images[i], i, [this, targetInst, images] (size_t idx)
         {
             if (onOpenLightbox)
-                onOpenLightbox (images, idx);
+                onOpenLightbox (targetInst, images, idx);
         });
         photoStripContainer.addAndMakeVisible (thumb.get());
         photoThumbs.push_back (std::move (thumb));

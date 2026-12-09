@@ -26,7 +26,7 @@ public:
     void paint (juce::Graphics& g) override;
     void resized() override;
 
-    std::function<void (const std::vector<NoteImage>& images, size_t startIndex)> onOpenLightbox;
+    std::function<void (int targetInstanceNumber, const std::vector<NoteImage>& images, size_t startIndex)> onOpenLightbox;
     std::function<void (const std::vector<TrackSnapshot>& tracksToExport, PdfContentMode mode, const juce::String& titleSuffix)> onExportFilteredPdf;
     std::function<void (const juce::String& statusMsg)> onStatusMessage;
 

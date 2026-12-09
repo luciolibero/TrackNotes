@@ -411,6 +411,25 @@ bool TrackNotesAudioProcessor::updateImageCaption (const juce::String& imageId,
     return changed;
 }
 
+bool TrackNotesAudioProcessor::setImageAnnotations (const juce::String& imageId,
+                                                    const std::vector<tracknotes::PhotoAnnotation>& annotations)
+{
+    bool updated = false;
+    {
+        const juce::ScopedLock lock (stateLock);
+        if (auto* img = document.findImageById (imageId))
+        {
+            img->annotations = annotations;
+            updated = true;
+        }
+    }
+
+    if (updated)
+        notifyHostStateChanged();
+
+    return updated;
+}
+
 bool TrackNotesAudioProcessor::removeImage (const juce::String& imageId)
 {
     bool removed = false;

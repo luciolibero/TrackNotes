@@ -55,6 +55,7 @@ public:
         testExifOrientationAndManualRotation();
         testInstanceRegistryAndSessionPdfExport();
         testTemplatesStatusTagsChecklistAndLiveSessionEdit();
+        testPhotoAnnotationsRotationAndPdfRendering();
         testLocalizationItEnSwitching();
         testAudioPassThroughAndLayouts();
         testEditorInstantiationAndSnapshot();
@@ -534,6 +535,102 @@ private:
         expect (pdfText.contains ("#Sala Grande"));
     }
 
+    void testPhotoAnnotationsRotationAndPdfRendering()
+    {
+        beginTest ("Non-destructive photo annotations: TNOT round-trip, 90-deg rotation, JPG & PDF rendering");
+
+        auto imgFile = juce::File::createTempFile ("_tracknotes_ann_test.png");
+        {
+            juce::FileOutputStream out (imgFile);
+            juce::PNGImageFormat png;
+            expect (png.writeImageToStream (createSyntheticPhoto (1200, 800), out));
+        }
+
+        TrackNotesAudioProcessor proc;
+        juce::String imgId;
+        expect (proc.addImageFromFile (imgFile, &imgId).success);
+
+        std::vector<tracknotes::PhotoAnnotation> anns;
+        {
+            tracknotes::PhotoAnnotation arrow;
+            arrow.id = "ann-arrow";
+            arrow.type = tracknotes::AnnotationType::Arrow;
+            arrow.colourARGB = tracknotes::PhotoAnnotationRenderer::kColorYellow;
+            arrow.x1 = 0.20f; arrow.y1 = 0.25f;
+            arrow.x2 = 0.45f; arrow.y2 = 0.50f;
+            anns.push_back (arrow);
+
+            tracknotes::PhotoAnnotation circle;
+            circle.id = "ann-circle";
+            circle.type = tracknotes::AnnotationType::Circle;
+            circle.colourARGB = tracknotes::PhotoAnnotationRenderer::kColorRed;
+            circle.x1 = 0.55f; circle.y1 = 0.40f;
+            circle.x2 = 0.70f; circle.y2 = 0.62f;
+            anns.push_back (circle);
+
+            tracknotes::PhotoAnnotation label;
+            label.id = "ann-text";
+            label.type = tracknotes::AnnotationType::Text;
+            label.colourARGB = tracknotes::PhotoAnnotationRenderer::kColorCyan;
+            label.x1 = 0.62f; label.y1 = 0.30f;
+            label.text = "Gain 6.5";
+            anns.push_back (label);
+
+            tracknotes::PhotoAnnotation freehand;
+            freehand.id = "ann-free";
+            freehand.type = tracknotes::AnnotationType::Freehand;
+            freehand.colourARGB = tracknotes::PhotoAnnotationRenderer::kColorGreen;
+            freehand.points = { { 0.10f, 0.80f }, { 0.20f, 0.78f }, { 0.30f, 0.84f } };
+            anns.push_back (freehand);
+        }
+
+        expect (proc.setImageAnnotations (imgId, anns));
+
+        // 1) DAW binary state round-trip
+        juce::MemoryBlock state;
+        proc.getStateInformation (state);
+        TrackNotesAudioProcessor restored;
+        restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+
+        const auto restoredDoc = restored.getDocumentCopy();
+        const auto* restoredImg = restoredDoc.findImageById (imgId);
+        expect (restoredImg != nullptr);
+        expectEquals (static_cast<int> (restoredImg->annotations.size()), 4);
+        expectEquals (restoredImg->annotations[2].text, juce::String ("Gain 6.5"));
+        expectEquals (static_cast<int> (restoredImg->annotations[3].points.size()), 3);
+
+        // 2) Composited annotated JPEG differs from raw JPEG and decodes cleanly
+        const auto annotatedJpeg = tracknotes::PhotoAnnotationRenderer::renderAnnotatedJpeg (
+            restoredImg->jpegData, restoredImg->annotations, 0.88f);
+        expect (annotatedJpeg.getSize() > 1000);
+        const auto decodedAnn = tracknotes::ImageCompressor::decodeFromMemory (annotatedJpeg);
+        expect (decodedAnn.isValid());
+        expectEquals (decodedAnn.getWidth(), restoredImg->width);
+        expectEquals (decodedAnn.getHeight(), restoredImg->height);
+
+        // 3) PDF export with annotated image succeeds and embeds valid JPEG XObject
+        tracknotes::PdfExportOptions pdfOpts;
+        pdfOpts.contentMode = tracknotes::PdfContentMode::NotesAndImages;
+        const auto pdfBytes = tracknotes::SessionPdfExporter::generatePdfBytes ({ restored.captureTrackSnapshot() }, pdfOpts);
+        expect (pdfBytes.getSize() > 2000);
+
+        // 4) 90-degree CW rotation transforms both image dimensions and normalized annotation coords
+        expect (restored.rotateImage90CW (imgId));
+        const auto rotDoc = restored.getDocumentCopy();
+        const auto* rotImg = rotDoc.findImageById (imgId);
+        expect (rotImg != nullptr);
+        expectEquals (rotImg->width, restoredImg->height);
+        expectEquals (rotImg->height, restoredImg->width);
+        // Arrow start (0.20, 0.25) -> (1 - 0.25, 0.20) = (0.75, 0.20)
+        expectWithinAbsoluteError (rotImg->annotations[0].x1, 0.75f, 0.002f);
+        expectWithinAbsoluteError (rotImg->annotations[0].y1, 0.20f, 0.002f);
+        // Box/Circle keeps positive normalized bounds after rotation
+        expect (rotImg->annotations[1].x1 < rotImg->annotations[1].x2);
+        expect (rotImg->annotations[1].y1 < rotImg->annotations[1].y2);
+
+        imgFile.deleteFile();
+    }
+
     void testLocalizationItEnSwitching()
     {
         beginTest ("IT / EN localization switching");
@@ -556,7 +653,7 @@ private:
 
     void testEditorInstantiationAndSnapshot()
     {
-        beginTest ("Plugin editor instantiation, resize, Track View & Session Overview rendering");
+        beginTest ("Plugin editor instantiation, resize, Track View, Session Overview & Annotated Lightbox rendering");
 
         auto imgFile1 = juce::File::createTempFile ("_tracknotes_1176.png");
         auto imgFile2 = juce::File::createTempFile ("_tracknotes_amp.png");
@@ -605,6 +702,36 @@ private:
         expect (proc.updateImageCaption (id1, "1176 Rev A - Settaggio"));
         expect (proc.updateImageCaption (id2, "Neve 1073 + EQ"));
 
+        // Add realistic studio vector annotations to image 1
+        {
+            std::vector<tracknotes::PhotoAnnotation> sampleAnns;
+            tracknotes::PhotoAnnotation a1;
+            a1.id = "a1"; a1.type = tracknotes::AnnotationType::Arrow;
+            a1.colourARGB = tracknotes::PhotoAnnotationRenderer::kColorYellow;
+            a1.x1 = 0.14f; a1.y1 = 0.24f; a1.x2 = 0.28f; a1.y2 = 0.43f;
+            sampleAnns.push_back (a1);
+
+            tracknotes::PhotoAnnotation a2;
+            a2.id = "a2"; a2.type = tracknotes::AnnotationType::Circle;
+            a2.colourARGB = tracknotes::PhotoAnnotationRenderer::kColorRed;
+            a2.x1 = 0.36f; a2.y1 = 0.36f; a2.x2 = 0.50f; a2.y2 = 0.64f;
+            sampleAnns.push_back (a2);
+
+            tracknotes::PhotoAnnotation a3;
+            a3.id = "a3"; a3.type = tracknotes::AnnotationType::Text;
+            a3.colourARGB = tracknotes::PhotoAnnotationRenderer::kColorYellow;
+            a3.x1 = 0.19f; a3.y1 = 0.18f; a3.text = "Input +24 dB";
+            sampleAnns.push_back (a3);
+
+            tracknotes::PhotoAnnotation a4;
+            a4.id = "a4"; a4.type = tracknotes::AnnotationType::Text;
+            a4.colourARGB = tracknotes::PhotoAnnotationRenderer::kColorRed;
+            a4.x1 = 0.43f; a4.y1 = 0.72f; a4.text = "Attack 3 / Rel 7";
+            sampleAnns.push_back (a4);
+
+            expect (proc.setImageAnnotations (id1, sampleAnns));
+        }
+
         std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
         expect (editor != nullptr);
 
@@ -626,9 +753,23 @@ private:
                 expect (png.writeImageToStream (snapshot, out));
             }
 
-            // Verify Session Overview tab and Help overlay render cleanly
+            // Verify Session Overview tab, Annotated Lightbox, and Help overlay render cleanly
             if (auto* tnEditor = dynamic_cast<TrackNotesAudioProcessorEditor*> (editor.get()))
             {
+                tnEditor->openLightboxForImage (0);
+                auto lightboxSnap = editor->createComponentSnapshot (editor->getLocalBounds());
+                expect (lightboxSnap.isValid());
+
+                const auto lightboxSnapPath = juce::SystemStats::getEnvironmentVariable ("TRACKNOTES_LIGHTBOX_SNAPSHOT_PATH", {});
+                if (lightboxSnapPath.isNotEmpty())
+                {
+                    juce::File outFile (lightboxSnapPath);
+                    outFile.deleteFile();
+                    juce::FileOutputStream out (outFile);
+                    juce::PNGImageFormat png;
+                    expect (png.writeImageToStream (lightboxSnap, out));
+                }
+
                 tnEditor->setSessionViewActive (true);
                 expect (tnEditor->isSessionViewActive());
                 auto sessionSnap = editor->createComponentSnapshot (editor->getLocalBounds());

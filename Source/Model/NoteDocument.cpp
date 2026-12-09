@@ -33,6 +33,17 @@ namespace
     const juce::Identifier kHeightProp ("height");
     const juce::Identifier kAddedProp ("addedEpochMs");
     const juce::Identifier kDataProp ("data");
+    const juce::Identifier kAnnotationsNode ("Annotations");
+    const juce::Identifier kAnnotationNode ("Annotation");
+    const juce::Identifier kAnnTypeProp ("type");
+    const juce::Identifier kAnnColorProp ("colourARGB");
+    const juce::Identifier kAnnX1Prop ("x1");
+    const juce::Identifier kAnnY1Prop ("y1");
+    const juce::Identifier kAnnX2Prop ("x2");
+    const juce::Identifier kAnnY2Prop ("y2");
+    const juce::Identifier kAnnTextProp ("text");
+    const juce::Identifier kAnnStrokeProp ("strokeScale");
+    const juce::Identifier kAnnPointsProp ("points");
 } // namespace
 
 void NoteDocument::clear()
@@ -263,6 +274,8 @@ bool NoteDocument::rotateImageById90CW (const juce::String& imageId)
     img->jpegData = std::move (rotated.jpegData);
     img->width = rotated.width;
     img->height = rotated.height;
+    for (auto& ann : img->annotations)
+        ann.rotate90CW();
     return true;
 }
 
@@ -383,6 +396,47 @@ juce::MemoryBlock NoteDocument::serializeToMemoryBlock() const
         node.setProperty (kHeightProp, img.height, nullptr);
         node.setProperty (kAddedProp, img.addedEpochMs, nullptr);
         node.setProperty (kDataProp, juce::var (img.jpegData), nullptr);
+
+        if (! img.annotations.empty())
+        {
+            juce::ValueTree annsTree (kAnnotationsNode);
+            for (const auto& ann : img.annotations)
+            {
+                if (! ann.isValid())
+                    continue;
+
+                juce::ValueTree aNode (kAnnotationNode);
+                aNode.setProperty (kIdProp, ann.id.isNotEmpty() ? ann.id : juce::Uuid().toString(), nullptr);
+                aNode.setProperty (kAnnTypeProp, static_cast<int> (ann.type), nullptr);
+                aNode.setProperty (kAnnColorProp, static_cast<juce::int64> (ann.colourARGB), nullptr);
+                aNode.setProperty (kAnnX1Prop, static_cast<double> (ann.x1), nullptr);
+                aNode.setProperty (kAnnY1Prop, static_cast<double> (ann.y1), nullptr);
+                aNode.setProperty (kAnnX2Prop, static_cast<double> (ann.x2), nullptr);
+                aNode.setProperty (kAnnY2Prop, static_cast<double> (ann.y2), nullptr);
+                aNode.setProperty (kAnnStrokeProp, static_cast<double> (ann.strokeScale), nullptr);
+                if (ann.text.isNotEmpty())
+                    aNode.setProperty (kAnnTextProp, ann.text, nullptr);
+
+                if (! ann.points.empty())
+                {
+                    juce::MemoryBlock ptsBlock;
+                    juce::MemoryOutputStream ptsStream (ptsBlock, false);
+                    ptsStream.writeInt (static_cast<int> (ann.points.size()));
+                    for (const auto& pt : ann.points)
+                    {
+                        ptsStream.writeFloat (pt.x);
+                        ptsStream.writeFloat (pt.y);
+                    }
+                    ptsStream.flush();
+                    aNode.setProperty (kAnnPointsProp, juce::var (ptsBlock), nullptr);
+                }
+
+                annsTree.appendChild (aNode, nullptr);
+            }
+            if (annsTree.getNumChildren() > 0)
+                node.appendChild (annsTree, nullptr);
+        }
+
         imagesTree.appendChild (node, nullptr);
     }
     root.appendChild (imagesTree, nullptr);
@@ -490,6 +544,57 @@ bool NoteDocument::deserializeFromMemoryBlock (const void* data, int sizeInBytes
             img.height = static_cast<int> (node.getProperty (kHeightProp, 0));
             img.addedEpochMs = static_cast<juce::int64> (node.getProperty (kAddedProp, 0));
             img.jpegData = *binaryBlock;
+
+            auto annsTree = node.getChildWithName (kAnnotationsNode);
+            if (annsTree.isValid())
+            {
+                const int annCount = annsTree.getNumChildren();
+                img.annotations.reserve (static_cast<size_t> (annCount));
+                for (int ai = 0; ai < annCount; ++ai)
+                {
+                    auto aNode = annsTree.getChild (ai);
+                    if (! aNode.hasType (kAnnotationNode))
+                        continue;
+
+                    PhotoAnnotation ann;
+                    ann.id = aNode.getProperty (kIdProp, juce::Uuid().toString()).toString();
+                    if (ann.id.isEmpty())
+                        ann.id = juce::Uuid().toString();
+                    ann.type = clampAnnotationType (static_cast<int> (aNode.getProperty (kAnnTypeProp, 0)));
+                    ann.colourARGB = static_cast<juce::uint32> (static_cast<juce::int64> (
+                        aNode.getProperty (kAnnColorProp, static_cast<juce::int64> (PhotoAnnotationRenderer::kColorYellow))));
+                    ann.x1 = static_cast<float> (static_cast<double> (aNode.getProperty (kAnnX1Prop, 0.0)));
+                    ann.y1 = static_cast<float> (static_cast<double> (aNode.getProperty (kAnnY1Prop, 0.0)));
+                    ann.x2 = static_cast<float> (static_cast<double> (aNode.getProperty (kAnnX2Prop, 0.0)));
+                    ann.y2 = static_cast<float> (static_cast<double> (aNode.getProperty (kAnnY2Prop, 0.0)));
+                    ann.strokeScale = static_cast<float> (static_cast<double> (aNode.getProperty (kAnnStrokeProp, 1.0)));
+                    ann.text = aNode.getProperty (kAnnTextProp, juce::String()).toString();
+
+                    const auto ptsVar = aNode.getProperty (kAnnPointsProp);
+                    if (ptsVar.isBinaryData())
+                    {
+                        if (const auto* ptsBlock = ptsVar.getBinaryData())
+                        {
+                            if (ptsBlock->getSize() >= sizeof (int))
+                            {
+                                juce::MemoryInputStream ptsIn (ptsBlock->getData(), ptsBlock->getSize(), false);
+                                const int ptCount = juce::jlimit (0, 20000, ptsIn.readInt());
+                                ann.points.reserve (static_cast<size_t> (ptCount));
+                                for (int pi = 0; pi < ptCount && ! ptsIn.isExhausted(); ++pi)
+                                {
+                                    const float px = ptsIn.readFloat();
+                                    const float py = ptsIn.readFloat();
+                                    ann.points.push_back ({ juce::jlimit (0.0f, 1.0f, px),
+                                                            juce::jlimit (0.0f, 1.0f, py) });
+                                }
+                            }
+                        }
+                    }
+
+                    if (ann.isValid())
+                        img.annotations.push_back (std::move (ann));
+                }
+            }
 
             if (img.width <= 0 || img.height <= 0)
             {

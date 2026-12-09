@@ -29,6 +29,7 @@ public:
     void resized() override;
 
     void showHelpOverlay();
+    void openLightboxForImage (size_t imageIndex);
     void setSessionViewActive (bool active);
     bool isSessionViewActive() const noexcept { return sessionViewActive; }
 
@@ -92,6 +93,7 @@ private:
     // Overlays
     tracknotes::ImageLightbox lightbox;
     tracknotes::HelpOverlay helpOverlay;
+    int lightboxTargetInstanceNum = 0;
 
     // Status bar
     juce::Label brandLabel;

@@ -661,13 +661,15 @@ juce::MemoryBlock SessionPdfExporter::generatePdfBytes (const std::vector<TrackS
                                                 ? (kMarginX + (kContentW - cardW) * 0.5f)
                                                 : (kMarginX + static_cast<float> (col) * (cardW + colGap));
 
-                        // Register image XObject
+                        // Register image XObject (composite vector annotations on the fly when present)
                         const size_t imgIndex = embeddedImages.size();
                         EmbeddedImage emb;
                         emb.resourceName = "Im" + std::to_string (imgIndex + 1);
                         emb.width = img->width;
                         emb.height = img->height;
-                        emb.jpegData = img->jpegData;
+                        emb.jpegData = img->annotations.empty()
+                                           ? img->jpegData
+                                           : PhotoAnnotationRenderer::renderAnnotatedJpeg (img->jpegData, img->annotations, 0.86f);
                         embeddedImages.push_back (std::move (emb));
 
                         // Card frame

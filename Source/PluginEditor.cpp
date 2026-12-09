@@ -151,8 +151,7 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     gallery.onAddImageClicked = [this] { openAddImageChooser(); };
     gallery.onImageClicked = [this] (size_t index)
     {
-        auto doc = processorRef.getDocumentCopy();
-        lightbox.openWithImages (doc.images, index);
+        openLightboxForImage (index);
     };
     gallery.onDeleteImageClicked = [this] (const juce::String& imageId)
     {
@@ -170,8 +169,9 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     addAndMakeVisible (gallery);
 
     // Session Overview (hidden until Session tab is selected)
-    sessionOverview.onOpenLightbox = [this] (const std::vector<tracknotes::NoteImage>& imgs, size_t idx)
+    sessionOverview.onOpenLightbox = [this] (int targetInstanceNum, const std::vector<tracknotes::NoteImage>& imgs, size_t idx)
     {
+        lightboxTargetInstanceNum = targetInstanceNum;
         lightbox.openWithImages (imgs, idx);
     };
     sessionOverview.onExportFilteredPdf = [this] (const std::vector<tracknotes::TrackSnapshot>& tracks,
@@ -204,26 +204,52 @@ TrackNotesAudioProcessorEditor::TrackNotesAudioProcessorEditor (TrackNotesAudioP
     // Lightbox Overlay (always on top)
     lightbox.onCaptionChanged = [this] (const juce::String& imageId, const juce::String& newCaption)
     {
-        processorRef.updateImageCaption (imageId, newCaption);
+        const int targetInst = (lightboxTargetInstanceNum > 0) ? lightboxTargetInstanceNum : processorRef.getInstanceNumber();
+        tracknotes::InstanceRegistry::getInstance().withProcessorByNumber (targetInst,
+            [&] (TrackNotesAudioProcessor& proc) { proc.updateImageCaption (imageId, newCaption); });
+    };
+    lightbox.onAnnotationsChanged = [this] (const juce::String& imageId,
+                                            const std::vector<tracknotes::PhotoAnnotation>& anns)
+    {
+        const int targetInst = (lightboxTargetInstanceNum > 0) ? lightboxTargetInstanceNum : processorRef.getInstanceNumber();
+        tracknotes::InstanceRegistry::getInstance().withProcessorByNumber (targetInst,
+            [&] (TrackNotesAudioProcessor& proc) { proc.setImageAnnotations (imageId, anns); });
+        updateStatusBar();
     };
     lightbox.onRotateRequested = [this] (const juce::String& imageId, tracknotes::NoteImage& updatedImage) -> bool
     {
-        if (! processorRef.rotateImage90CW (imageId))
-            return false;
+        const int targetInst = (lightboxTargetInstanceNum > 0) ? lightboxTargetInstanceNum : processorRef.getInstanceNumber();
+        bool ok = false;
+        tracknotes::InstanceRegistry::getInstance().withProcessorByNumber (targetInst,
+            [&] (TrackNotesAudioProcessor& proc)
+            {
+                if (proc.rotateImage90CW (imageId))
+                {
+                    auto doc = proc.getDocumentCopy();
+                    if (const auto* found = doc.findImageById (imageId))
+                    {
+                        updatedImage = *found;
+                        ok = true;
+                    }
+                }
+            });
 
-        auto doc = processorRef.getDocumentCopy();
-        if (const auto* found = doc.findImageById (imageId))
+        if (ok)
         {
-            updatedImage = *found;
             updateStatusBar();
-            showStatusMessage (tracknotes::tr ("Immagine ruotata di 90 gradi.", "Image rotated 90 degrees."));
-            return true;
+            showStatusMessage (tracknotes::tr ("Immagine e annotazioni ruotate di 90 gradi.",
+                                               "Image and annotations rotated 90 degrees."));
         }
-        return false;
+        return ok;
     };
     lightbox.onDeleteRequested = [this] (const juce::String& imageId)
     {
-        if (processorRef.removeImage (imageId))
+        const int targetInst = (lightboxTargetInstanceNum > 0) ? lightboxTargetInstanceNum : processorRef.getInstanceNumber();
+        bool removed = false;
+        tracknotes::InstanceRegistry::getInstance().withProcessorByNumber (targetInst,
+            [&] (TrackNotesAudioProcessor& proc) { removed = proc.removeImage (imageId); });
+
+        if (removed)
         {
             syncFromProcessor();
             showStatusMessage (tracknotes::tr ("Immagine rimossa dalla scheda.", "Image removed from track card."));
@@ -460,6 +486,14 @@ void TrackNotesAudioProcessorEditor::resized()
 void TrackNotesAudioProcessorEditor::showHelpOverlay()
 {
     helpOverlay.open();
+}
+
+void TrackNotesAudioProcessorEditor::openLightboxForImage (size_t imageIndex)
+{
+    lightboxTargetInstanceNum = processorRef.getInstanceNumber();
+    auto doc = processorRef.getDocumentCopy();
+    if (! doc.images.empty())
+        lightbox.openWithImages (doc.images, std::min (imageIndex, doc.images.size() - 1));
 }
 
 bool TrackNotesAudioProcessorEditor::isInterestedInFileDrag (const juce::StringArray& files)
@@ -974,7 +1008,9 @@ void TrackNotesAudioProcessorEditor::openImportChooser (bool mergeWithExisting)
 
 void TrackNotesAudioProcessorEditor::openSaveImageCopyChooser (const tracknotes::NoteImage& image)
 {
-    auto jpegCopy = image.jpegData;
+    auto jpegCopy = image.annotations.empty()
+                        ? image.jpegData
+                        : tracknotes::PhotoAnnotationRenderer::renderAnnotatedJpeg (image.jpegData, image.annotations, 0.90f);
     juce::String fileName = image.caption.trim().isNotEmpty()
                                 ? juce::File::createLegalFileName (image.caption.trim())
                                 : "setting";

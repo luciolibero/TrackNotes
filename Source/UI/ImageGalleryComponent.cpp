@@ -23,28 +23,32 @@ public:
           dimensionsText (juce::String (img.width) + "x" + juce::String (img.height)),
           index (idx),
           total (totalCount),
+          annotationCount (img.annotations.size()),
           openCb (std::move (onOpen)),
           deleteCb (std::move (onDelete)),
           moveCb (std::move (onMove))
     {
-        thumbnail = ImageCompressor::decodeFromMemory (img.jpegData);
+        auto decoded = ImageCompressor::decodeFromMemory (img.jpegData);
+        thumbnail = img.annotations.empty()
+                        ? decoded
+                        : PhotoAnnotationRenderer::renderAnnotatedImage (decoded, img.annotations);
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
 
-        setupOverlayButton (moveLeftBtn, "<", "Sposta a sinistra");
+        setupOverlayButton (moveLeftBtn, "<", tr ("Sposta a sinistra", "Move left"));
         moveLeftBtn.onClick = [this]
         {
             if (moveCb && index > 0)
                 moveCb (index, index - 1);
         };
 
-        setupOverlayButton (moveRightBtn, ">", "Sposta a destra");
+        setupOverlayButton (moveRightBtn, ">", tr ("Sposta a destra", "Move right"));
         moveRightBtn.onClick = [this]
         {
             if (moveCb && index + 1 < total)
                 moveCb (index, index + 1);
         };
 
-        setupOverlayButton (deleteBtn, "X", "Elimina immagine");
+        setupOverlayButton (deleteBtn, "X", tr ("Elimina immagine", "Delete image"));
         deleteBtn.setColour (juce::TextButton::buttonColourId, theme::danger.withAlpha (0.9f));
         deleteBtn.onClick = [this]
         {
@@ -81,6 +85,22 @@ public:
                                juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize,
                                false);
             g.restoreState();
+        }
+
+        if (annotationCount > 0)
+        {
+            const juce::String badgeText = juce::String (static_cast<int> (annotationCount)) + " ann.";
+            const juce::Font bf (juce::FontOptions (10.2f, juce::Font::bold));
+            const float bw = juce::GlyphArrangement::getStringWidth (bf, badgeText) + 12.0f;
+            juce::Rectangle<float> badge (static_cast<float> (imageArea.getX() + 5),
+                                          static_cast<float> (imageArea.getY() + 5),
+                                          bw, 17.0f);
+            g.setColour (juce::Colour (0xdc10131a));
+            g.fillRoundedRectangle (badge, 4.0f);
+            g.setColour (juce::Colour (PhotoAnnotationRenderer::kColorYellow));
+            g.drawRoundedRectangle (badge, 4.0f, 1.0f);
+            g.setFont (bf);
+            g.drawFittedText (badgeText, badge.toNearestInt(), juce::Justification::centred, 1);
         }
 
         // Caption & metadata footer
@@ -168,6 +188,7 @@ private:
     juce::String dimensionsText;
     size_t index = 0;
     size_t total = 0;
+    size_t annotationCount = 0;
     juce::Image thumbnail;
     bool isHovered = false;
 

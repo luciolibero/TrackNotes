@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TrackNotes VERSION 1.3.0 LANGUAGES C CXX)
+project(TrackNotes VERSION 1.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -59,6 +59,8 @@ set(TRACKNOTES_SOURCES
     Source/Model/Localization.h
     Source/Model/Localization.cpp
     Source/Model/NoteImage.h
+    Source/Model/PhotoAnnotation.h
+    Source/Model/PhotoAnnotation.cpp
     Source/Model/NoteDocument.h
     Source/Model/NoteDocument.cpp
     Source/Model/SessionPdfExporter.h

@@ -30,10 +30,10 @@ namespace
             "Click 'Session (N)' at the top to browse, search, filter by status/tags and live-edit all TrackNotes tracks across the DAW from one window."
         },
         {
-            "3. Foto dei settaggi, compressione & Lightbox",
-            "Trascina immagini o clicca '+ Aggiungi' (EXIF auto + 3 preset compressione). Clicca una miniatura per zoom 500%, rotazione 90° e Salva JPG.",
-            "3. Setting Photos, Compression & Lightbox",
-            "Drag & drop photos or click '+ Add' (auto-EXIF + 3 compression presets). Click any thumbnail for 500% zoom, 90° rotate, captions & Save JPG."
+            "3. Foto, Lightbox & Annotazioni grafiche (v1.4.0)",
+            "Trascina foto o clicca '+ Aggiungi' (EXIF auto + 3 preset). Nel Lightbox: zoom 500%, rotazione 90°, Freccia/Cerchio/Box/Testo/Matita (salvati anche in JPG e PDF!).",
+            "3. Photos, Lightbox & Vector Annotations (v1.4.0)",
+            "Drop photos or click '+ Add' (auto-EXIF + 3 presets). In Lightbox: 500% zoom, 90° rotate, Arrow/Circle/Box/Text/Draw tools (exported to JPG & PDF!)."
         },
         {
             "4. Export PDF della sessione & schede (.tracknotes)",
@@ -153,8 +153,8 @@ void HelpOverlay::paint (juce::Graphics& g)
 
     g.setColour (theme::textSecondary);
     g.setFont (juce::Font (juce::FontOptions (11.5f)));
-    g.drawText (tr ("di CQLab  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.3.0",
-                    "by CQLab  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.3.0"),
+    g.drawText (tr ("di CQLab  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.4.0",
+                    "by CQLab  \xc2\xb7  VST3 / AU / AAX  \xc2\xb7  v1.4.0"),
                 titleArea,
                 juce::Justification::centredLeft, false);
 
